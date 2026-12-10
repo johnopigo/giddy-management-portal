@@ -25,6 +25,8 @@ export const config = {
   sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   webOrigin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
+  // Message attachments are kept here (a volume in docker-compose.yml).
+  uploadDir: process.env.UPLOAD_DIR ?? 'data/uploads',
   isTest: process.env.NODE_ENV === 'test',
   isProduction: process.env.NODE_ENV === 'production',
   // Public address of the web app, used for Paystack's return link to the guest's booking page.

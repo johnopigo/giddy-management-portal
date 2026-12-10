@@ -33,6 +33,8 @@ COPY server/src server/src
 COPY server/migrations server/migrations
 COPY server/scripts server/scripts
 COPY --from=web /app/web/dist web/dist
+# Where message attachments are kept (a volume in docker-compose.yml).
+RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

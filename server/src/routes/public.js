@@ -57,6 +57,7 @@ async function resolveToken(req) {
 const enabled = (c, unitId) => c.query(
   `SELECT bu.id, bu.name, bu.unit_type, bu.time_zone FROM business_unit bu
     WHERE bu.id = $1 AND bu.tenant_id = sec.current_tenant_id() AND bu.is_active
+      AND EXISTS (SELECT 1 FROM portal_unit_visibility pv WHERE pv.business_unit_id = bu.id AND pv.visible)
       AND (SELECT value FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'online.enabled') = 'true'::jsonb`,
   [unitId]).then((r) => {
   if (!r.rows[0]) throw notFound('Online booking is not available for this.');
@@ -131,6 +132,14 @@ async function recordBooking(c, req, { unitId, reservationId, appointmentId, cus
  * gateway is reused, so a guest who clicks "Pay" twice still has one payment to make; every
  * reference ever started stays linked to the booking, so whichever one is paid is applied.
  */
+/** Where Paystack sends the guest back: PUBLIC_URL when set, else the https origin the guest booked from. */
+function publicBase(req) {
+  if (config.publicUrl) return config.publicUrl;
+  const origin = String(req.headers?.origin ?? '');
+  if (/^https:\/\/[a-z0-9.-]+$/i.test(origin)) return origin;
+  throw new Error('PUBLIC_URL is not set and the request has no https origin.');
+}
+
 async function startPayment(req, t, bookingId, token) {
   const name = gatewayName();
   const b = await withContext(ctx(req, t), async (c) => {
@@ -152,7 +161,7 @@ async function startPayment(req, t, bookingId, token) {
   });
   if (b.url) return b.url;
   const { url } = await gateway().initialize({
-    email: b.guest_email, amount: Number(b.amount_due), reference: b.reference, callbackUrl: `${config.publicUrl}/book/manage/${token}`,
+    email: b.guest_email, amount: Number(b.amount_due), reference: b.reference, callbackUrl: `${publicBase(req)}/book/manage/${token}`,
     metadata: { booking_id: bookingId },
   });
   await withContext(ctx(req, t), (c) => c.query('UPDATE online_payment_attempt SET payment_url = $2 WHERE reference = $1', [b.reference, url]));
@@ -374,6 +383,7 @@ export function publicRoutes() {
     const units = await withContext(ctx(req, t), async (c) => (await c.query(
       `SELECT bu.id, bu.code, bu.name, bu.unit_type FROM business_unit bu
         WHERE bu.tenant_id = sec.current_tenant_id() AND bu.is_active
+          AND EXISTS (SELECT 1 FROM portal_unit_visibility pv WHERE pv.business_unit_id = bu.id AND pv.visible)
           AND (SELECT value FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'online.enabled') = 'true'::jsonb
         ORDER BY CASE bu.unit_type WHEN 'apartments' THEN 1 WHEN 'spa' THEN 2 ELSE 3 END`)).rows);
     res.json({ name: t.tenant_name, gateway: gatewayName(), units });

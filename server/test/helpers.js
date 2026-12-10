@@ -58,13 +58,13 @@ export const app = createApp();
 /** A supertest agent that keeps the session cookie and sends the CSRF header. */
 export async function signIn(email, password = PASSWORD) {
   const agent = request.agent(app);
-  const res = await agent.post('/api/auth/login').set('x-requested-with', 'giddy').send({ email, password });
+  const res = await agent.post('/api/auth/login').set('x-requested-with', 'ora').send({ email, password });
   if (res.status !== 204) throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   return wrap(agent);
 }
 
 export function wrap(agent) {
-  const h = (req) => req.set('x-requested-with', 'giddy');
+  const h = (req) => req.set('x-requested-with', 'ora');
   return {
     get: (url) => agent.get(url),
     post: (url, body) => h(agent.post(url)).send(body ?? {}),

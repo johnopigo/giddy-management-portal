@@ -36,6 +36,8 @@ export async function bootstrapTenant(c, { tenantName, users }) {
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       [tenant.id, u.entity, u.code, u.name, u.type, u.model]);
     units[u.code] = bu.id;
+    // Every unit starts visible in the portal; the Owner can hide one until it launches (Organisation page).
+    await c.query('INSERT INTO portal_unit_visibility (business_unit_id, tenant_id, visible) VALUES ($1, $2, true)', [bu.id, tenant.id]);
     for (const [name, kind] of u.departments) {
       await c.query(
         `INSERT INTO department (tenant_id, business_unit_id, branch_id, name, kind) VALUES ($1, $2, $3, $4, $5)`,
