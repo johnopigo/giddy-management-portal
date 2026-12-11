@@ -216,7 +216,16 @@ tbody tr:hover td { background: var(--surface-2); }
 .success { background: var(--good-bg); color: var(--good-ink); }
 .notice { background: var(--warn-bg); color: var(--warn-ink); }
 
-.auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: radial-gradient(1200px 600px at 10% -10%, var(--brand-soft) 0%, transparent 60%), var(--bg); }
+.auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 16px; position: relative; overflow: hidden; isolation: isolate; background: radial-gradient(1200px 600px at 10% -10%, var(--brand-soft) 0%, transparent 60%), var(--bg); }
+/* Faded line-art of the ORA building on the far right; about 60% of it shows, the rest is cut off by the edge. */
+.auth-screen::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  bottom: 0; height: min(78vh, 640px); aspect-ratio: 588 / 480; right: 0;
+  transform: translateX(40%);
+  background: url('/ora-building.webp') no-repeat right bottom / contain;
+  opacity: 0.16; mix-blend-mode: multiply;
+}
+@media (max-width: 760px) { .auth-screen::after { display: none; } }
 .auth-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 6px; }
 .auth-card .brand { margin-bottom: 14px; }
 
