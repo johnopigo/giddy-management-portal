@@ -220,9 +220,9 @@ tbody tr:hover td { background: var(--surface-2); }
 /* Faded line-art of the ORA building on the far right; about 60% of it shows, the rest is cut off by the edge. */
 .auth-screen::after {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
-  bottom: 0; height: min(78vh, 640px); aspect-ratio: 588 / 480; right: 0;
-  transform: translateX(40%);
-  background: url('/ora-building.webp') no-repeat right bottom / contain;
+  top: 50%; height: min(78vh, 640px); aspect-ratio: 588 / 480; right: 0;
+  transform: translate(40%, -50%);
+  background: url('/ora-building.webp') no-repeat center / contain;
   opacity: 0.16; mix-blend-mode: multiply;
 }
 @media (max-width: 760px) { .auth-screen::after { display: none; } }
