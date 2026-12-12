@@ -12,7 +12,7 @@ let seed, owner, partner, it, slug;
 let std, massage, booth, spaGuestToken;
 const pub = {
   get: (url) => request(app).get(`/api/public${url}`),
-  post: (url, body) => request(app).post(`/api/public${url}`).set('x-requested-with', 'giddy').send(body ?? {}),
+  post: (url, body) => request(app).post(`/api/public${url}`).set('x-requested-with', 'ora').send(body ?? {}),
 };
 const day = (o) => { const d = new Date(Date.now() + 3600_000); d.setUTCDate(d.getUTCDate() + o); return d.toISOString().slice(0, 10); };
 const allDay = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opens: '00:00', closes: '24:00' }));
@@ -53,7 +53,7 @@ test('the system account is invisible, cannot sign in, and its role is not assig
   assert.ok(!(await it.get('/api/users')).body.some((u) => u.full_name === 'Online booking'));
   assert.ok(!(await owner.get('/api/roles')).body.some((r) => r.code === 'ONLINE_BOOKING'));
   const email = (await ownerQuery('SELECT email FROM app_user WHERE is_system')).rows[0].email;
-  assert.equal((await request(app).post('/api/auth/login').set('x-requested-with', 'giddy').send({ email, password: 'disabled' })).status, 401);
+  assert.equal((await request(app).post('/api/auth/login').set('x-requested-with', 'ora').send({ email, password: 'disabled' })).status, 401);
   const role = (await ownerQuery(`SELECT id FROM role WHERE code = 'ONLINE_BOOKING'`)).rows[0].id;
   const grant = await owner.post('/api/assignments', { userId: seed.users.it, roleId: role, businessUnitId: seed.units.FNB });
   assert.ok([400, 403].includes(grant.status), String(grant.status));
@@ -210,7 +210,7 @@ test('Paystack webhook: only correctly signed events count, and the amount must 
 // Requests from a given network address (the app trusts one proxy hop, as behind Caddy).
 const from = (ip) => ({
   get: (url) => request(app).get(`/api/public${url}`).set('x-forwarded-for', ip),
-  post: (url, body) => request(app).post(`/api/public${url}`).set('x-requested-with', 'giddy').set('x-forwarded-for', ip).send(body ?? {}),
+  post: (url, body) => request(app).post(`/api/public${url}`).set('x-requested-with', 'ora').set('x-forwarded-for', ip).send(body ?? {}),
 });
 const stay = (g, checkIn, nights = 1) => ({ unitId: seed.units.APARTMENTS, roomTypeId: std.id, checkIn: day(checkIn), checkOut: day(checkIn + nights), guest: g });
 

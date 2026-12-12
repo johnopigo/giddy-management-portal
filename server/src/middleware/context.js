@@ -3,7 +3,7 @@ import { withContext } from '../db/context.js';
 import { hashToken } from '../auth/tokens.js';
 import { unauthorized, forbidden, HttpError } from '../lib/errors.js';
 
-export const SESSION_COOKIE = 'giddy_session';
+export const SESSION_COOKIE = 'ora_session';
 
 // Secret parts of public addresses (a guest's booking link, a payment reference) are not logged.
 const redact = (path) => path.replace(/^(\/api\/public\/(?:manage|test-payments))\/[^/]+/, '$1/…');
@@ -68,6 +68,6 @@ export function requireCsrfHeader(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   // Paystack's server-to-server webhook is authenticated by its signature instead.
   if (req.originalUrl.split('?')[0] === '/api/public/paystack/webhook') return next();
-  if (req.get('x-requested-with') !== 'giddy') return next(forbidden('Missing request header.'));
+  if (req.get('x-requested-with') !== 'ora') return next(forbidden('Missing request header.'));
   next();
 }

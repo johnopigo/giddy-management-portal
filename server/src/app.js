@@ -29,6 +29,8 @@ import { bookingRoutes } from './routes/bookings.js';
 import { partnershipRoutes } from './routes/partnership.js';
 import { publicRoutes } from './routes/public.js';
 import { reportRoutes } from './routes/reports.js';
+import { messageRoutes } from './routes/messages.js';
+import { fileRoutes } from './lib/fileStore.js';
 import path from 'node:path';
 import { getAppPool } from './db/pool.js';
 
@@ -85,9 +87,12 @@ export function createApp() {
   authed.use('/bookings', bookingRoutes());
   authed.use('/partnership', partnershipRoutes());
   authed.use('/reports', reportRoutes());
+  authed.use('/messages', messageRoutes());
   app.use('/api', authed);
 
   app.use('/api', notFoundHandler);
+  // Signed links for message attachments (see lib/fileStore.js).
+  app.use('/files', fileRoutes());
 
   // Production: the built web app, with the SPA's own routes falling back to index.html.
   if (config.webDist) {

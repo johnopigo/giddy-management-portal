@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useRoutes, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../lib/useLoad.js';
 import { ErrorNote } from '../../components/ui.jsx';
@@ -16,17 +16,21 @@ const UNIT_COPY = {
   content_studio: ['Studio hire', 'Podcast and video booths by the hour.'],
 };
 
+function BookingRoutes() {
+  return useRoutes([
+    { path: 'manage/:token', element: <Manage /> },
+    { path: 'pay/:reference', element: <TestPayment /> },
+    { path: ':slug', element: <Home /> },
+    { path: ':slug/stay', element: <Stay /> },
+    { path: ':slug/u/:unitId', element: <Appointment /> },
+    { path: '*', element: <div className="card"><h1>Booking</h1><p className="muted">Use the booking link you were given.</p></div> },
+  ]);
+}
+
 export function BookingSite() {
   return (
     <div className="public-shell">
-      <Routes>
-        <Route path="manage/:token" element={<Manage />} />
-        <Route path="pay/:reference" element={<TestPayment />} />
-        <Route path=":slug" element={<Home />} />
-        <Route path=":slug/stay" element={<Stay />} />
-        <Route path=":slug/u/:unitId" element={<Appointment />} />
-        <Route path="*" element={<div className="card"><h1>Booking</h1><p className="muted">Use the booking link you were given.</p></div>} />
-      </Routes>
+      <BookingRoutes />
       <footer className="public-foot muted small">Payments are processed securely by Paystack. Your card details never reach us.</footer>
     </div>
   );
@@ -36,8 +40,8 @@ function Brand({ name, slug }) {
   return (
     <header className="public-head">
       <Link to={slug ? `/book/${slug}` : '#'} className="brand">
-        <span className="brand-mark">G</span>
-        <span><span className="brand-name">{name ?? 'Giddy'}</span><span className="brand-tenant">Book online</span></span>
+        <img className="brand-logo public-logo" src="/ora-logo.png" alt="ORÄ" />
+        <span><span className="brand-name">{name ?? 'ORA Lifestyle and Hospitality Ltd.'}</span><span className="brand-tenant">Book online</span></span>
       </Link>
     </header>
   );

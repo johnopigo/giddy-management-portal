@@ -27,6 +27,7 @@ const departmentSchema = z.object({
 });
 const settingSchema = z.object({ value: z.json() });
 const settingParams = z.object({ id: z.uuid(), key: z.string().regex(/^[a-z][a-z0-9_.]{1,63}$/) });
+const visibilitySchema = z.object({ visible: z.boolean() });
 
 export function orgRoutes() {
   const router = Router();
@@ -35,13 +36,37 @@ export function orgRoutes() {
     const data = await req.db(async (c) => ({
       legalEntities: (await c.query('SELECT id, name, tax_id FROM legal_entity ORDER BY name')).rows,
       businessUnits: (await c.query(
-        `SELECT id, legal_entity_id, code, name, unit_type, management_model, currency_code, time_zone,
-                is_active, row_version FROM business_unit ORDER BY name`)).rows,
+        `SELECT bu.id, bu.legal_entity_id, bu.code, bu.name, bu.unit_type, bu.management_model, bu.currency_code, bu.time_zone,
+                bu.is_active, bu.row_version, coalesce(pv.visible, bu.unit_type = 'content_studio') AS portal_visible
+           FROM business_unit bu LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
+          WHERE coalesce(pv.visible, bu.unit_type = 'content_studio') OR (
+            $1::boolean AND EXISTS (
+            SELECT 1 FROM user_role_assignment a JOIN role r ON r.id = a.role_id
+            WHERE a.user_id = sec.current_user_id() AND a.status = 'active' AND r.code = 'SYSTEM_OWNER'
+          )) ORDER BY bu.name`, [req.query.includeHidden === '1'])).rows,
       branches: (await c.query('SELECT id, name, address, is_active FROM branch ORDER BY name')).rows,
       departments: (await c.query(
         'SELECT id, business_unit_id, branch_id, name, kind, is_active FROM department ORDER BY name')).rows,
     }));
     res.json(data);
+  });
+
+  // Only the System Owner controls unit launch visibility, independently of operations and RLS scope.
+  router.put('/business-units/:id/visibility', async (req, res) => {
+    const { id } = parse(uuidParam, req.params);
+    const { visible } = parse(visibilitySchema, req.body);
+    const row = await req.db(async (c) => {
+      const result = await c.query(
+        `UPDATE portal_unit_visibility SET visible = $2, updated_at = now()
+          WHERE business_unit_id = $1 AND tenant_id = sec.current_tenant_id()
+            AND EXISTS (SELECT 1 FROM user_role_assignment a JOIN role r ON r.id = a.role_id
+              WHERE a.user_id = sec.current_user_id() AND a.status = 'active' AND r.code = 'SYSTEM_OWNER')
+          RETURNING business_unit_id, visible`, [id, visible]);
+      if (result.rows[0]) await c.query(`SELECT sec.audit_event('portal_visibility_changed', 'business_unit', $1::text, NULL, $2::jsonb)`, [id, JSON.stringify({ visible })]);
+      return result.rows[0];
+    });
+    if (!row) throw notFound('Business unit not found or you are not authorised to change its visibility.');
+    res.json(row);
   });
 
   router.post('/legal-entities', async (req, res) => {

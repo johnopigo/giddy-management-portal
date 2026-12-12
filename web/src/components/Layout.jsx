@@ -1,58 +1,155 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useSession } from '../session.jsx';
 import { hasTenantPermission, hasAnyUnitPermission } from '../lib/permissions.js';
-import { NotificationBell } from './Notifications.jsx';
+import { NotificationBell, useNotifications } from './Notifications.jsx';
+import { Icon } from './Icon.jsx';
+
+function buildNav(me) {
+  const hasClass = (c) => me.scope.some((s) => s.access[c]);
+  const canSeeUsers = hasTenantPermission(me, 'users.read');
+  const canApprove = hasAnyUnitPermission(me, 'grants.approve');
+  const canAudit = hasAnyUnitPermission(me, 'audit.read') || hasTenantPermission(me, 'audit.read_security');
+  const items = [
+    { group: 'Overview', to: '/', label: 'Dashboard', icon: 'dashboard', show: true, end: true },
+    { group: 'Overview', to: '/messages', label: 'Messages', icon: 'mail', show: true },
+    { group: 'Overview', to: '/reports', label: 'Reports', icon: 'reports', show: hasClass('FIN') },
+    { group: 'Front of house', to: '/front-desk', label: 'Front desk', icon: 'frontDesk', show: me.scope.some((s) => s.unit_type === 'apartments' && s.access.OPS) },
+    { group: 'Front of house', to: '/appointments', label: 'Appointments', icon: 'calendar', show: me.scope.some((s) => ['spa', 'content_studio'].includes(s.unit_type) && s.access.OPS) },
+    { group: 'Front of house', to: '/till', label: 'Till', icon: 'till', show: me.scope.some((s) => s.access.FIN === 'write') },
+    { group: 'Front of house', to: '/sales', label: 'Sales', icon: 'sales', show: hasClass('FIN') },
+    { group: 'Front of house', to: '/customers', label: 'Customers', icon: 'customers', show: hasClass('OPS') },
+    { group: 'Stock', to: '/inventory', label: 'Inventory', icon: 'inventory', show: hasClass('OPS') },
+    { group: 'Stock', to: '/recipes', label: 'Recipes', icon: 'recipes', show: hasClass('OPS') },
+    { group: 'Stock', to: '/production', label: 'Production', icon: 'production', show: hasClass('OPS') },
+    { group: 'Stock', to: '/requests', label: 'Item requests', icon: 'requests', show: hasClass('OPS') },
+    { group: 'Stock', to: '/transfers', label: 'Transfers', icon: 'transfers', show: hasClass('OPS') },
+    { group: 'Stock', to: '/catalog', label: 'Catalogue', icon: 'catalogue', show: hasClass('OPS') || hasClass('CFG') },
+    { group: 'Money', to: '/procurement', label: 'Purchasing', icon: 'purchasing', show: hasClass('FIN') },
+    { group: 'Money', to: '/suppliers', label: 'Suppliers', icon: 'suppliers', show: hasClass('FIN') || hasClass('CFG') },
+    { group: 'Money', to: '/books', label: 'Books', icon: 'books', show: hasClass('FIN') },
+    { group: 'Money', to: '/partnership', label: 'Partnership', icon: 'partnership', show: me.scope.some((s) => s.management_model === 'partnership' && s.access.FIN) },
+    { group: 'Administration', to: '/organisation', label: 'Organisation', icon: 'organisation', show: true },
+    { group: 'Administration', to: '/users', label: 'Users & roles', icon: 'users', show: canSeeUsers },
+    { group: 'Administration', to: '/approvals', label: 'Approvals', icon: 'approvals', show: canApprove },
+    { group: 'Administration', to: '/audit', label: 'Audit log', icon: 'audit', show: canAudit },
+  ];
+  return items.filter((i) => i.show);
+}
+
+export function navItemsFor(me) {
+  return buildNav(me);
+}
+
+function titleFor(pathname, items) {
+  if (pathname === '/') return 'Dashboard';
+  if (pathname.startsWith('/account/password')) return 'Change password';
+  const match = items.filter((i) => i.to !== '/' && pathname.startsWith(i.to)).sort((a, b) => b.to.length - a.to.length)[0];
+  return match?.label ?? 'ORA Lifestyle and Hospitality Ltd.';
+}
+
+function initials(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+}
+
+function UserMenu({ me, signOut }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const role = me.assignments?.find((a) => a.status === 'active')?.role_name;
+  return (
+    <div className="user-menu" ref={ref}>
+      <button className="user-chip" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
+        <span className="avatar">{initials(me.user.full_name)}</span>
+        <span className="user-chip-text">
+          <strong>{me.user.full_name}</strong>
+          <span>{role ?? me.user.tenant_name}</span>
+        </span>
+        <Icon name="chevronDown" size={16} />
+      </button>
+      {open && (
+        <div className="menu-panel" role="menu">
+          <div className="menu-head">
+            <strong>{me.user.full_name}</strong>
+            <span className="muted small">{me.user.email}</span>
+          </div>
+          <NavLink to="/account/password" className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
+            <Icon name="key" size={18} /> Change password
+          </NavLink>
+          <button className="menu-item" role="menuitem" onClick={signOut}>
+            <Icon name="logout" size={18} /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Layout({ children }) {
   const { me, signOut } = useSession();
-  const canSeeUsers = hasTenantPermission(me, 'users.read');
-  const canApprove = hasAnyUnitPermission(me, 'grants.approve');
-  const hasClass = (c) => me.scope.some((s) => s.access[c]);
-  const canAudit = hasAnyUnitPermission(me, 'audit.read') || hasTenantPermission(me, 'audit.read_security');
+  const location = useLocation();
+  const [drawer, setDrawer] = useState(false);
+  const { data: feed } = useNotifications();
+  const unreadMessages = feed?.unreadMessages ?? 0;
+  const items = buildNav(me);
+  const groups = [...new Set(items.map((i) => i.group))];
+
+  useEffect(() => { setDrawer(false); }, [location.pathname]);
 
   return (
-    <div className="shell">
-      <aside className="sidebar no-print">
-        <div className="brand">
-          <span className="brand-mark">G</span>
-          <div>
-            <div className="brand-name">Giddy Portal</div>
-            <div className="brand-tenant">{me.user.tenant_name}</div>
+    <div className={`shell ${drawer ? 'drawer-open' : ''}`}>
+      <aside className="sidebar no-print" aria-label="Main navigation">
+        <div className="sidebar-brand">
+          <img className="brand-logo sidebar-logo" src="/ora-logo.png" alt="ORÄ" />
+          <div className="brand-text">
+            <div className="brand-name">ORA Lifestyle and Hospitality Ltd.</div>
+            <div className="brand-tenant">Management portal</div>
           </div>
+          <button className="icon-btn drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="close" /></button>
         </div>
-        <NotificationBell />
-        <nav>
-          <NavLink to="/" end>Dashboard</NavLink>
-          {hasClass('FIN') && <NavLink to="/reports">Reports</NavLink>}
-          {me.scope.some((s) => s.unit_type === 'apartments' && s.access.OPS) && <NavLink to="/front-desk">Front desk</NavLink>}
-          {me.scope.some((s) => ['spa', 'content_studio'].includes(s.unit_type) && s.access.OPS) && <NavLink to="/appointments">Appointments</NavLink>}
-          {me.scope.some((s) => s.access.FIN === 'write') && <NavLink to="/till">Till</NavLink>}
-          {hasClass('FIN') && <NavLink to="/sales">Sales</NavLink>}
-          {hasClass('OPS') && <NavLink to="/inventory">Inventory</NavLink>}
-          {hasClass('OPS') && <NavLink to="/recipes">Recipes</NavLink>}
-          {hasClass('OPS') && <NavLink to="/production">Production</NavLink>}
-          {hasClass('OPS') && <NavLink to="/requests">Item requests</NavLink>}
-          {hasClass('FIN') && <NavLink to="/procurement">Purchasing</NavLink>}
-          {hasClass('OPS') && <NavLink to="/transfers">Transfers</NavLink>}
-          {hasClass('OPS') && <NavLink to="/customers">Customers</NavLink>}
-          {(hasClass('OPS') || hasClass('CFG')) && <NavLink to="/catalog">Catalogue</NavLink>}
-          {(hasClass('FIN') || hasClass('CFG')) && <NavLink to="/suppliers">Suppliers</NavLink>}
-          {hasClass('FIN') && <NavLink to="/books">Books</NavLink>}
-          {me.scope.some((s) => s.management_model === 'partnership' && s.access.FIN) && <NavLink to="/partnership">Partnership</NavLink>}
-          <div className="nav-sep" />
-          <NavLink to="/organisation">Organisation</NavLink>
-          {canSeeUsers && <NavLink to="/users">Users &amp; roles</NavLink>}
-          {canApprove && <NavLink to="/approvals">Approvals</NavLink>}
-          {canAudit && <NavLink to="/audit">Audit log</NavLink>}
+        <nav className="sidebar-nav">
+          {groups.map((g) => (
+            <div className="nav-group" key={g}>
+              <div className="nav-group-label">{g}</div>
+              {items.filter((i) => i.group === g).map((i) => (
+                <NavLink key={i.to} to={i.to} end={i.end}>
+                  <Icon name={i.icon} size={19} />
+                  <span>{i.label}</span>
+                  {i.to === '/messages' && unreadMessages > 0 && (
+                    <span className="nav-badge" aria-label={`${unreadMessages} unread message${unreadMessages === 1 ? '' : 's'}`}>
+                      {unreadMessages > 99 ? '99+' : unreadMessages}
+                    </span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="who">{me.user.full_name}</div>
-          <div className="muted small">{me.user.email}</div>
-          <NavLink to="/account/password" className="small">Change password</NavLink>
-          <button className="link small" onClick={signOut}>Sign out</button>
+          <button className="nav-like" onClick={signOut}><Icon name="logout" size={19} /><span>Sign out</span></button>
         </div>
       </aside>
-      <main className="content">{children}</main>
+      <div className="drawer-scrim no-print" onClick={() => setDrawer(false)} />
+      <div className="main">
+        <header className="topbar no-print">
+          <button className="icon-btn menu-toggle" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" /></button>
+          <div className="topbar-title">{titleFor(location.pathname, items)}</div>
+          <div className="topbar-actions">
+            <NotificationBell />
+            <UserMenu me={me} signOut={signOut} />
+          </div>
+        </header>
+        <main className="content">{children}</main>
+        <footer className="app-foot no-print">
+          <span>© {new Date().getFullYear()} ORA Lifestyle and Hospitality Ltd.</span>
+          <span>Management portal</span>
+        </footer>
+      </div>
     </div>
   );
 }

@@ -27,6 +27,7 @@ import { AppointmentsPage } from './pages/AppointmentsPage.jsx';
 import { AppointmentPage } from './pages/AppointmentPage.jsx';
 import { PartnershipPage } from './pages/PartnershipPage.jsx';
 import { ReportsPage } from './pages/ReportsPage.jsx';
+import { MessagesPage } from './pages/MessagesPage.jsx';
 
 function Gate() {
   const { me, loadError, refresh } = useSession();
@@ -71,6 +72,8 @@ function Gate() {
         <Route path="/appointments/:unitId/:id" element={<AppointmentPage />} />
         <Route path="/partnership" element={<PartnershipPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/messages" element={<MessagesPage />} />
+        <Route path="/messages/:id" element={<MessagesPage />} />
         <Route path="/account/password" element={<ChangePasswordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
