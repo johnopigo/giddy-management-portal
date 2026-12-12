@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { BookingSite } from './pages/public/BookingSite.jsx';
 import { SessionProvider, useSession } from './session.jsx';
 import { Layout } from './components/Layout.jsx';
+import { InstallPrompt } from './components/InstallPrompt.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
@@ -35,8 +36,8 @@ function Gate() {
     return (
       <div className="auth-screen">
         <div className="card auth-card">
-          <h2>Can't reach the server</h2>
-          <p className="muted">{loadError.message}</p>
+          <h2>{navigator.onLine === false ? "You're offline" : "Can't reach the server"}</h2>
+          <p className="muted">{navigator.onLine === false ? 'Check your internet connection, then try again.' : loadError.message}</p>
           <button className="primary" onClick={refresh}>Try again</button>
         </div>
       </div>
@@ -84,9 +85,9 @@ function Gate() {
 export function App() {
   return (
     <Routes>
-      {/* The public booking site needs no login and never loads the staff session. */}
+      {/* The public booking site needs no login and never loads the staff session (nor offers to install the staff app). */}
       <Route path="/book/*" element={<BookingSite />} />
-      <Route path="*" element={<SessionProvider><Gate /></SessionProvider>} />
+      <Route path="*" element={<SessionProvider><Gate /><InstallPrompt /></SessionProvider>} />
     </Routes>
   );
 }
