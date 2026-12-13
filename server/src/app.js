@@ -98,7 +98,16 @@ export function createApp() {
   if (config.webDist) {
     const dist = path.resolve(config.webDist);
     app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '365d', index: false }));
-    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.use(express.static(dist, {
+      index: false,
+      maxAge: '1h',
+      // Installable app (PWA): the service worker and manifest must always be re-checked, or phones keep an old version.
+      setHeaders: (res, filePath) => {
+        const name = path.basename(filePath);
+        if (name === 'sw.js') res.set({ 'cache-control': 'no-cache', 'service-worker-allowed': '/' });
+        if (name === 'manifest.webmanifest') res.set({ 'cache-control': 'no-cache', 'content-type': 'application/manifest+json; charset=utf-8' });
+      },
+    }));
     app.get(/^(?!\/api\/).*/, (req, res) => res.set('cache-control', 'no-cache').sendFile(path.join(dist, 'index.html')));
   }
   app.use(errorHandler);

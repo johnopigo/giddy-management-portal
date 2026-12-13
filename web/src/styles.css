@@ -705,3 +705,24 @@ table.cal td span.today { background: var(--brand); color: #fff; font-weight: 70
 .rbc-month-view {
   overflow: visible !important;
 }
+
+/* Install-the-app banner (PWA) */
+.install-banner {
+  position: fixed; z-index: 60; left: 50%; transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: min(560px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 12px 14px;
+}
+.install-banner img { border-radius: 10px; flex: none; }
+.install-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.88rem; line-height: 1.35; }
+.install-text span { color: var(--muted); }
+.install-actions { display: flex; gap: 8px; flex: none; }
+@media (max-width: 480px) {
+  .install-banner { gap: 10px; padding: 10px 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .install-banner img { width: 32px; height: 32px; }
+  .install-text { font-size: 0.8rem; }
+  .install-actions { flex-direction: column; gap: 6px; }
+  .install-actions button { padding: 6px 10px; font-size: 0.8rem; }
+}
