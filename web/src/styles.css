@@ -619,6 +619,9 @@ table.cal td span.today { background: var(--brand); color: #fff; font-weight: 70
 .msg-chip .icon-btn { width: 26px; height: 26px; }
 .msg-thread-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .msg-thread-head .small { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.msg-thread-head .msg-receipts { display: block; margin-top: 8px; color: var(--muted); opacity: 0.75; line-height: 1.5; }
+.msg-receipts-label { font-weight: 600; }
+.msg-receipts-note { font-style: italic; }
 .msg-back { display: none; }
 .msg-messages { list-style: none; margin: 0; padding: 14px 0; display: flex; flex-direction: column; gap: 12px; max-height: 58vh; overflow-y: auto; }
 .msg-bubble { max-width: 82%; padding: 10px 14px; border-radius: 14px 14px 14px 4px; background: var(--surface-2); border: 1px solid var(--line); }

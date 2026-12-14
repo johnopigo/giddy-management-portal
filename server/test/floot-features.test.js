@@ -92,6 +92,40 @@ test('authors can edit their own message within 5 minutes', async () => {
   assert.notEqual((await partner.patch(`/api/messages/items/${msg.id}`, { body: 'hijack' })).status, 200);
 });
 
+test('only the author of a general message sees who has read it and who has not yet', async () => {
+  const owner = await signIn('owner@test.local');
+  const partner = await signIn('partner@test.local');
+  const it = await signIn('it@test.local');
+  const thread = (await owner.post('/api/messages', { kind: 'general', subject: 'Staff meeting', body: 'Friday at 10.' })).body;
+  const names = (list) => list.map((p) => p.full_name);
+
+  const before = await owner.get(`/api/messages/${thread.id}/receipts`);
+  assert.equal(before.status, 200, JSON.stringify(before.body));
+  assert.equal(before.body.read.length, 0);
+  const partnerName = (await partner.get('/api/me')).body.user.full_name;
+  const ownerName = (await owner.get('/api/me')).body.user.full_name;
+  assert.ok(names(before.body.notRead).includes(partnerName), 'the partner has not read it yet');
+  assert.ok(!names(before.body.notRead).includes(ownerName), 'the author is not listed');
+  assert.equal((await owner.get(`/api/messages/${thread.id}`)).body.thread.is_author, true);
+
+  // The partner opens it twice: they move to "read", with the time of the first visit.
+  assert.equal((await partner.get(`/api/messages/${thread.id}`)).body.thread.is_author, false);
+  const first = (await owner.get(`/api/messages/${thread.id}/receipts`)).body;
+  const seen = first.read.find((p) => p.full_name === partnerName);
+  assert.ok(seen?.read_at, 'the partner is now in the read list');
+  assert.ok(!names(first.notRead).includes(partnerName));
+  await partner.get(`/api/messages/${thread.id}`);
+  const again = (await owner.get(`/api/messages/${thread.id}/receipts`)).body.read.find((p) => p.full_name === partnerName);
+  assert.equal(again.read_at, seen.read_at, 'the first read time does not move');
+
+  // Nobody else can see the lists, not even moderators who can read the message.
+  assert.equal((await partner.get(`/api/messages/${thread.id}/receipts`)).status, 403);
+  assert.equal((await it.get(`/api/messages/${thread.id}/receipts`)).status, 403);
+  const direct = (await owner.post('/api/messages', { kind: 'direct', subject: 'Hi', body: 'Private', recipientId: (await partner.get('/api/me')).body.user.id })).body;
+  assert.equal((await owner.get(`/api/messages/${direct.id}/receipts`)).status, 403, 'private conversations have no read lists');
+  assert.equal((await it.get(`/api/messages/${direct.id}/receipts`)).status, 404, 'outsiders cannot even tell it exists');
+});
+
 test('the Owner can hide a unit until it launches; it then disappears for everyone else', async () => {
   const owner = await signIn('owner@test.local');
   const fnb = seeded.units.FNB;

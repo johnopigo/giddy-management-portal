@@ -138,7 +138,7 @@ export function messageRoutes() {
     const data = await req.db(async (c) => {
       const thread = (await c.query(
         `SELECT t.id, t.kind, t.subject, t.created_at, t.created_by, sec.user_name(t.created_by) AS created_by_name,
-                msg.is_moderator(sec.current_user_id()) AS can_moderate
+                t.created_by = sec.current_user_id() AS is_author, msg.is_moderator(sec.current_user_id()) AS can_moderate
            FROM msg_thread t WHERE t.id = $1`, [id])).rows[0];
       if (!thread) return null;
       const participants = (await c.query('SELECT p.user_id AS id, sec.user_name(p.user_id) AS full_name FROM msg_participant p WHERE p.thread_id = $1', [id])).rows;
@@ -166,6 +166,13 @@ export function messageRoutes() {
       participants: data.participants,
       messages: data.messages.map((m) => ({ ...m, attachments: m.deleted ? [] : (byMessage.get(m.id) ?? []) })),
     });
+  });
+
+  // Who has read a general message, and who has not yet. Only its author may ask; the database refuses everyone else.
+  router.get('/:id/receipts', async (req, res) => {
+    const { id } = parse(idParam, req.params);
+    const rows = (await req.db((c) => c.query('SELECT user_id AS id, full_name, read_at FROM msg.read_receipts($1)', [id]))).rows;
+    res.json({ read: rows.filter((r) => r.read_at), notRead: rows.filter((r) => !r.read_at).map(({ id: uid, full_name }) => ({ id: uid, full_name })) });
   });
 
   router.post('/:id/replies', async (req, res) => {
