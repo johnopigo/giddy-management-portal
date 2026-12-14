@@ -127,7 +127,13 @@ function ThreadList({ data, filter, activeId }) {
       {threads.map((t) => (
         <li key={t.id}>
           <Link to={`/messages/${t.id}`} className={`msg-item ${t.id === activeId ? 'active' : ''} ${t.unread ? 'unread' : ''}`}>
-            <span className={`msg-kind msg-kind-${t.kind}`} aria-hidden="true"><Icon name={t.kind === 'general' ? 'megaphone' : 'lock'} size={16} /></span>
+            {/* The lock marks a private conversation (only the two people in it can see it); the megaphone marks a
+                general message to all staff. The label shows as a tooltip and is read out by screen readers. */}
+            <span className={`msg-kind msg-kind-${t.kind}`} role="img"
+              aria-label={t.kind === 'general' ? 'General message to all staff' : 'Private message'}
+              title={t.kind === 'general' ? 'General message to all staff' : 'Private message, only the two of you can see it'}>
+              <Icon name={t.kind === 'general' ? 'megaphone' : 'lock'} size={16} />
+            </span>
             <span className="msg-item-body">
               <span className="msg-item-top">
                 <strong className="msg-item-subject">{t.subject}</strong>
@@ -136,7 +142,7 @@ function ThreadList({ data, filter, activeId }) {
               <span className="small">{t.kind === 'general' ? `General · from ${t.created_by_name}` : `Private · with ${t.other_name ?? '—'}`}</span>
               <span className="muted small msg-preview">{t.preview ? `${t.last_author}: ${t.preview}` : 'Message removed'}</span>
             </span>
-            {t.unread && <span className="msg-dot" aria-label="Unread" />}
+            {t.unread && <span className="msg-dot" role="img" aria-label="Unread" title="New since you last opened it" />}
           </Link>
         </li>
       ))}

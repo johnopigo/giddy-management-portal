@@ -588,8 +588,14 @@ table.cal td span.today { background: var(--brand); color: #fff; font-weight: 70
 .msg-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; }
 .msg-item:hover { background: var(--surface-2); }
 .msg-item.active { background: var(--brand-soft); }
-.msg-item.unread .msg-item-subject { color: var(--brand); }
-.msg-item:not(.unread) .msg-item-subject { font-weight: 600; }
+/* Unread: bold title and preview, a dot, and a faint tint. Once opened the row goes back to plain text. */
+.msg-item.unread { background: color-mix(in srgb, var(--brand) 7%, transparent); }
+.msg-item.unread:hover { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.msg-item.unread.active { background: var(--brand-soft); }
+.msg-item.unread .msg-item-subject { font-weight: 800; color: var(--ink); }
+.msg-item.unread .msg-preview { color: var(--ink); font-weight: 600; }
+.msg-item:not(.unread) .msg-item-subject { font-weight: 500; }
+.msg-list li + li { margin-top: 2px; }
 .msg-item-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .msg-item-top { display: flex; justify-content: space-between; gap: 8px; }
 .msg-item-top .small { white-space: nowrap; }
@@ -597,7 +603,9 @@ table.cal td span.today { background: var(--brand); color: #fff; font-weight: 70
 .msg-kind { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; }
 .msg-kind-general { background: var(--accent-bg); color: var(--accent-ink); }
 .msg-kind-direct { background: var(--brand-soft); color: var(--brand); }
-.msg-dot { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--brand); }
+.msg-dot { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: #dc2626; }
+.menu-toggle { position: relative; }
+.menu-dot { position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #dc2626; box-shadow: 0 0 0 2px var(--surface); }
 .msg-empty { padding: 28px 16px; text-align: center; }
 .msg-placeholder { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; color: var(--muted); text-align: center; }
 .msg-compose h2, .msg-thread h2 { margin: 0; }

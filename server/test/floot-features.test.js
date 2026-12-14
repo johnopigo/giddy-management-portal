@@ -126,6 +126,34 @@ test('only the author of a general message sees who has read it and who has not 
   assert.equal((await it.get(`/api/messages/${direct.id}/receipts`)).status, 404, 'outsiders cannot even tell it exists');
 });
 
+test('a conversation shows as unread until it is opened, and the Messages count matches the list', async () => {
+  const owner = await signIn('owner@test.local');
+  const partner = await signIn('partner@test.local');
+  const partnerId = (await partner.get('/api/me')).body.user.id;
+  // Open everything first so only the new conversation counts.
+  for (const t of (await partner.get('/api/messages')).body.threads) await partner.get(`/api/messages/${t.id}`);
+  assert.equal((await partner.get('/api/notifications')).body.unreadMessages, 0);
+
+  const direct = (await owner.post('/api/messages', { kind: 'direct', subject: 'Rota', body: 'Can you cover Sunday?', recipientId: partnerId })).body;
+  await owner.post(`/api/messages/${direct.id}/replies`, { body: 'Morning shift only.' });
+  const row = (who) => who.get('/api/messages').then((r) => r.body.threads.find((t) => t.id === direct.id));
+
+  assert.equal((await row(partner)).unread, true, 'new for the recipient');
+  assert.equal((await row(owner)).unread, false, 'never unread for the sender');
+  assert.equal((await partner.get('/api/notifications')).body.unreadMessages, 1, 'two messages, one conversation');
+
+  await partner.get(`/api/messages/${direct.id}`);
+  assert.equal((await row(partner)).unread, false, 'opening it clears the cue');
+  assert.equal((await partner.get('/api/notifications')).body.unreadMessages, 0);
+
+  // The partner's own reply does not make it unread for them, but does for the owner until they open it.
+  await partner.post(`/api/messages/${direct.id}/replies`, { body: 'Yes, fine.' });
+  assert.equal((await row(partner)).unread, false);
+  assert.equal((await row(owner)).unread, true);
+  await owner.get(`/api/messages/${direct.id}`);
+  assert.equal((await row(owner)).unread, false);
+});
+
 test('the Owner can hide a unit until it launches; it then disappears for everyone else', async () => {
   const owner = await signIn('owner@test.local');
   const fnb = seeded.units.FNB;
