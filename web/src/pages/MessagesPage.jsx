@@ -279,8 +279,48 @@ function MessageItem({ m, canModerate, onRemove, onSave }) {
   );
 }
 
+/**
+ * For the author of a general message only: who has read it and who has not yet, in faint grey text. The server
+ * refuses this list to everyone else. It is fetched again when the author comes back to the tab or presses
+ * Refresh (no timers), so people move from "not read yet" to "read" as they open the message.
+ */
+function ReadReceipts({ id, refreshKey }) {
+  const r = useLoad(() => api.get(`/api/messages/${id}/receipts`), [id, refreshKey]);
+  const { reload } = r;
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('focus', again);
+    };
+  }, [reload]);
+  if (!r.data) return null;
+  const { read, notRead } = r.data;
+  const total = read.length + notRead.length;
+  return (
+    <div className="msg-receipts small" aria-live="polite">
+      <div>
+        <span className="msg-receipts-label">Read by {read.length} of {total}:</span>{' '}
+        {read.length ? read.map((p, i) => (
+          <span key={p.id} title={`Read ${formatDateTime(p.read_at)}`}>{p.full_name}{i < read.length - 1 ? ', ' : ''}</span>
+        )) : 'no one yet'}
+      </div>
+      {notRead.length > 0 && (
+        <div>
+          <span className="msg-receipts-label">Not read yet:</span>{' '}
+          {notRead.map((p) => p.full_name).join(', ')}
+        </div>
+      )}
+      <div className="msg-receipts-note">Only you can see this.</div>
+    </div>
+  );
+}
+
 function ThreadView({ id, onChanged }) {
   const t = useLoad(() => api.get(`/api/messages/${id}`), [id]);
+  const [receiptsKey, setReceiptsKey] = useState(0);
   const [body, setBody] = useState('');
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
@@ -335,6 +375,7 @@ function ThreadView({ id, onChanged }) {
               ? <><Badge tone="accent">General</Badge> <span className="muted">From {thread.created_by_name} to all staff</span></>
               : <><Badge tone="neutral">Private</Badge> <span className="muted">{participants.map((p) => p.full_name).join(' and ')}</span></>}
           </div>
+          {thread.kind === 'general' && thread.is_author && <ReadReceipts id={id} refreshKey={receiptsKey} />}
         </div>
       </header>
       <ol className="msg-messages">
@@ -352,7 +393,7 @@ function ThreadView({ id, onChanged }) {
         <ErrorNote error={error} />
         <div className="row">
           <button className="primary" disabled={sending || att.busy}>{att.busy ? 'Checking files…' : sending ? 'Sending…' : 'Send reply'}</button>
-          <button type="button" className="link" onClick={() => t.reload()}>Refresh</button>
+          <button type="button" className="link" onClick={() => { t.reload(); setReceiptsKey((k) => k + 1); }}>Refresh</button>
         </div>
       </form>
     </section>
