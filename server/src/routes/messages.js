@@ -40,6 +40,17 @@ async function withUrls(rows, tenantId) {
   }));
 }
 
+/**
+ * A conversation is unread for the signed-in user when someone else has written in it (a message that was not
+ * removed) after the user last opened it. Opening a conversation or replying moves msg_read.last_read_at on, so the
+ * cue clears. Used for the bold rows in the list and for the count on the Messages menu item, so the two agree.
+ */
+export const UNREAD_THREAD = `EXISTS (
+  SELECT 1 FROM msg_message um
+   WHERE um.thread_id = t.id AND um.deleted_at IS NULL AND um.author_id <> sec.current_user_id()
+     AND um.created_at > coalesce((SELECT ur.last_read_at FROM msg_read ur
+                                    WHERE ur.thread_id = t.id AND ur.user_id = sec.current_user_id()), '-infinity'))`;
+
 export function messageRoutes() {
   const router = Router();
 
@@ -114,9 +125,8 @@ export function messageRoutes() {
         `SELECT t.id, t.kind, t.subject, t.created_at, t.last_message_at, sec.user_name(t.created_by) AS created_by_name,
                 (SELECT sec.user_name(p.user_id) FROM msg_participant p WHERE p.thread_id = t.id AND p.user_id <> sec.current_user_id() LIMIT 1) AS other_name,
                 lm.preview, lm.last_author, (SELECT count(*)::int FROM msg_message m WHERE m.thread_id = t.id AND m.deleted_at IS NULL) AS message_count,
-                coalesce(t.last_message_at > r.last_read_at, true) AS unread
+                ${UNREAD_THREAD} AS unread
            FROM msg_thread t
-           LEFT JOIN msg_read r ON r.thread_id = t.id AND r.user_id = sec.current_user_id()
            LEFT JOIN LATERAL (SELECT CASE WHEN m.deleted_at IS NULL THEN left(m.body, 140) END AS preview, sec.user_name(m.author_id) AS last_author
                                 FROM msg_message m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) lm ON true
           ORDER BY t.last_message_at DESC LIMIT 200`)).rows;

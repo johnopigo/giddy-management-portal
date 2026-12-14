@@ -121,7 +121,8 @@ export function Layout({ children }) {
                   <Icon name={i.icon} size={19} />
                   <span>{i.label}</span>
                   {i.to === '/messages' && unreadMessages > 0 && (
-                    <span className="nav-badge" aria-label={`${unreadMessages} unread message${unreadMessages === 1 ? '' : 's'}`}>
+                    <span className="nav-badge" aria-label={`${unreadMessages} unread conversation${unreadMessages === 1 ? '' : 's'}`}
+                      title={`${unreadMessages} conversation${unreadMessages === 1 ? '' : 's'} with new messages`}>
                       {unreadMessages > 99 ? '99+' : unreadMessages}
                     </span>
                   )}
@@ -137,7 +138,11 @@ export function Layout({ children }) {
       <div className="drawer-scrim no-print" onClick={() => setDrawer(false)} />
       <div className="main">
         <header className="topbar no-print">
-          <button className="icon-btn menu-toggle" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" /></button>
+          <button className="icon-btn menu-toggle" onClick={() => setDrawer(true)}
+            aria-label={unreadMessages > 0 ? `Open menu, ${unreadMessages} unread conversation${unreadMessages === 1 ? '' : 's'}` : 'Open menu'}>
+            <Icon name="menu" />
+            {unreadMessages > 0 && <span className="menu-dot" aria-hidden="true" />}
+          </button>
           <div className="topbar-title">{titleFor(location.pathname, items)}</div>
           <div className="topbar-actions">
             <NotificationBell />
