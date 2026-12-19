@@ -52,21 +52,22 @@ Promo prices for early customers, valid **until 31 December 2026** (Pricelist �
 | RUSSET | The Russet | 25,000 |
 | MOSS | The Moss | 20,000 |
 | DUSK | Dusk | 25,000 |
-| HALO | Halo | 25,000 |
+| HALO | Halo | 20,000 |
 | IVORY | The Ivory | 20,000 |
 | NOOK | The Nook | 20,000 |
-| DUO2 | Duo · Both sides | 25,000 |
-| DUO1 | Duo · One side | 15,000 |
+| FLIP | Flip (Set No. 07) | 15,000 |
+| FLIP2 | Flip II (Set No. 08) | 15,000 |
+| FLIPBOTH | Flip & Flip II (both sides) | 25,000 |
 | BACKDROP1 | Backdrop | 20,000 |
 
-- **Duo** is one set with two options. Both share one booking slot, so two different customers can never hold the two sides in the same hour.
-- **Backdrop**: one is set up. Add more with **Pricelist → Add set** (each needs a code, e.g. BACKDROP2).
+- **Flip and Flip II** (renamed from the Duo on 19 Dec 2026) are the two sides of one set: Flip is the sandstone wall with lit cut-outs, Flip II the black panelled wall. All three ways of selling it share one booking space, so two different customers can never hold the two sides in the same hour. On the public page each side is its own set (Set No. 07 and 08), and both offer "Both sides". Receipts issued before the rename still say Duo.
+- **Backdrop**: the paper comes in **Pink, Red, White and Nude**. On the public page the paper slowly changes through the four colours (customers can tap a colour to keep it; with "reduce motion" it does not change by itself). The colour layer uses `backdrop-paper.png`, a mask of just the paper in `backdrop.jpg`; if you replace the photo, the colours stop until a new mask is made. One Backdrop is set up. Add more with **Pricelist → Add set** (each needs a code, e.g. BACKDROP2).
 - **When the promo ends**, the Pricelist shows a reminder: type the new prices, then clear or move the promo end date. The promo note disappears from the booking page by itself after the end date.
 - Extras (lighting, camera operator and so on) are still placeholder prices and only sold at the desk.
 
 ## Public booking page
 
-Link to send customers: **`https://oralifestyle.ng/studio`** (it opens the Content Haus page). Staff find it at the top of the left menu under **Booking pages (public)**, with a button to open it and one to copy it. Add `?set=dusk` (or russet, moss, halo, ivory, nook, duo, backdrop) to open on a set.
+Link to send customers: **`https://oralifestyle.ng/studio`** (it opens the Content Haus page). Staff find it at the top of the left menu under **Booking pages (public)**, with a button to open it and one to copy it. Add `?set=dusk` (or russet, moss, halo, ivory, nook, flip, flip-ii, backdrop) to open on a set.
 
 ![Choose a set](screenshots/content-haus-booking/01-desktop-choose-set.jpg)
 
@@ -86,7 +87,7 @@ Link to send customers: **`https://oralifestyle.ng/studio`** (it opens the Conte
 
 ### Changing the photos
 
-Each set's photo is in `web/public/content-haus/sets/` (russet, moss, dusk, halo, ivory, nook, duo, backdrop .jpg). The **Duo and Backdrop photos are generated placeholders**. To change one, either replace the file with the same name (portrait, about 1200×1600, under 400 KB) and update the portal, or put an `https://` link to the photo in the set's **Photo** box on the Pricelist. The **Colour** box sets that set's accent colour on the page.
+Each set's photo is in `web/public/content-haus/sets/` (russet, moss, dusk, halo, ivory, nook, flip, flip-ii, backdrop .jpg). Flip and Flip II are Johnson's photos, cropped to the wall and chair; the **Backdrop photo is a generated placeholder** (white paper, coloured on the page). To change one, either replace the file with the same name (portrait, about 1200×1600, under 400 KB) and update the portal, or put an `https://` link to the photo in the set's **Photo** box on the Pricelist. The **Colour** box sets that set's accent colour on the page.
 
 ## Screens
 
@@ -95,3 +96,11 @@ Each set's photo is in `web/public/content-haus/sets/` (russet, moss, dusk, halo
 | ![New sale](screenshots/content-house/02-new-sale.png) | ![Paystack QR](screenshots/content-house/03-sale-receipt-paystack-qr.png) |
 | ![Refund approval](screenshots/content-house/04-sale-refund-approval.png) | ![Daily report](screenshots/content-house/05-daily-report.png) |
 | ![Refunds](screenshots/content-house/06-refunds.png) | ![Pricelist](screenshots/content-house/07-pricelist-admin.png) |
+
+### Flip, Flip II and the Backdrop colours (19 Dec 2026)
+
+| | |
+|---|---|
+| ![Flip](screenshots/flip-backdrop/01-desktop-flip.jpg) | ![Flip II, both sides](screenshots/flip-backdrop/02-desktop-flip-ii-both-sides.jpg) |
+| ![Backdrop pink](screenshots/flip-backdrop/03-desktop-backdrop-pink.jpg) | ![Backdrop red](screenshots/flip-backdrop/04-desktop-backdrop-red.jpg) |
+| ![Phone Flip II](screenshots/flip-backdrop/08-phone-flip-ii.jpg) | ![Phone Backdrop](screenshots/flip-backdrop/10-phone-backdrop-red.jpg) |

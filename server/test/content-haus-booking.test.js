@@ -1,6 +1,6 @@
 // The ORÄ Content Haus public booking page: the real sets at their promo prices, 60-minute sessions
-// from 8am to 6pm, several sessions and sets in one booking, the Duo (one side or both, never two
-// customers in the same hour), a 75% deposit through Paystack, the balance at the studio's point of
+// from 8am to 6pm, several sessions and sets in one booking, Flip and Flip II (one side or both,
+// never two customers in the same hour), a 75% deposit through Paystack, the balance at the studio's point of
 // sale, unpaid holds released, and limits on unpaid bookings.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,15 +38,21 @@ before(async () => {
 });
 after(closePools);
 
-test('the page lists the sets with photos, colours and promo prices; the Duo is one set with two options', async () => {
+test('the page lists the sets with photos, colours and promo prices; Flip and Flip II are the two sides of one set', async () => {
   assert.equal((await manager.api.put(`${U()}/settings`, { promoUntil: '2099-12-31' })).status, 204);
   const r = await pub.get(`/${slug}/studio`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   site = r.body;
   assert.deepEqual(site.sets.map((s) => [s.number, s.name, s.fromPrice]), [
-    [1, 'The Russet', 25000], [2, 'The Moss', 20000], [3, 'Dusk', 25000], [4, 'Halo', 25000], [5, 'The Ivory', 20000],
-    [6, 'The Nook', 20000], [7, 'Duo', 15000], [8, 'Backdrop', 20000]]);
-  assert.deepEqual(set('Duo').options.map((o) => [o.label, o.price]), [['One side', 15000], ['Both sides', 25000]]);
+    [1, 'The Russet', 25000], [2, 'The Moss', 20000], [3, 'Dusk', 25000], [4, 'Halo', 20000], [5, 'The Ivory', 20000],
+    [6, 'The Nook', 20000], [7, 'Flip', 15000], [8, 'Flip II', 15000], [9, 'Backdrop', 20000]]);
+  assert.deepEqual(set('Flip').options.map((o) => [o.label, o.price]), [['Flip only', 15000], ['Both sides', 25000]]);
+  assert.deepEqual(set('Flip II').options.map((o) => [o.label, o.price]), [['Flip II only', 15000], ['Both sides', 25000]]);
+  assert.equal(svc('Flip', 'Both sides'), svc('Flip II', 'Both sides'), 'both sides is one way of selling, offered on each side');
+  assert.equal(set('Flip').resourceId, set('Flip II').resourceId, 'one space');
+  assert.deepEqual(set('Flip II').sides, ['Flip', 'Flip II']);
+  assert.equal(set('Flip').photo, '/content-haus/sets/flip.jpg');
+  assert.equal(set('Flip II').photo, '/content-haus/sets/flip-ii.jpg');
   assert.ok(site.sets.every((s) => s.photo?.startsWith('/content-haus/sets/') && /^#[0-9a-f]{6}$/i.test(s.accent)));
   assert.equal(site.depositPct, 75);
   assert.deepEqual(site.promo, { until: '2099-12-31', label: 'Early-bird promo prices' });
@@ -130,23 +136,29 @@ test('several sessions in a row and several sets in one booking: 75% deposit onl
   assert.equal((await pub.get(`/studio-booking/${first.token}`)).body.status, 'paid');
 });
 
-test('the Duo: one side ₦15,000 or both ₦25,000, and never two customers in the same hour', async () => {
-  const one = await book([{ serviceId: svc('Duo', 'One side'), startsAt: at(D, '14:00'), hours: 1 }]);
+test('Flip and Flip II: one side ₦15,000 or both ₦25,000, and never two customers in the same hour', async () => {
+  const one = await book([{ serviceId: svc('Flip'), startsAt: at(D, '14:00'), hours: 1 }]);
   assert.equal(one.status, 201, JSON.stringify(one.body));
   assert.equal(one.body.total, 15000);
   assert.equal(one.body.deposit, 11250);
-  const otherSide = await book([{ serviceId: svc('Duo', 'One side'), startsAt: at(D, '14:00'), hours: 1 }]);
+  const otherSide = await book([{ serviceId: svc('Flip II'), startsAt: at(D, '14:00'), hours: 1 }]);
   assert.equal(otherSide.status, 409, 'the other side is not sold to someone else');
-  const both = await book([{ serviceId: svc('Duo', 'Both sides'), startsAt: at(D, '14:00'), hours: 1 }]);
+  const both = await book([{ serviceId: svc('Flip II', 'Both sides'), startsAt: at(D, '14:00'), hours: 1 }]);
   assert.equal(both.status, 409);
-  const later = await book([{ serviceId: svc('Duo', 'Both sides'), startsAt: at(D, '15:00'), hours: 1 }]);
+  const a = (await pub.get(`/${slug}/studio/availability?date=${D}`)).body;
+  const taken = (name) => a.sets[set(name).id].filter((x) => !x.free).map((x) => new Date(x.startsAt).toISOString());
+  assert.deepEqual(taken('Flip II'), taken('Flip'), 'a held hour on one side shows as taken on the other');
+  const later = await book([{ serviceId: svc('Flip', 'Both sides'), startsAt: at(D, '15:00'), hours: 1 }]);
   assert.equal(later.status, 201);
   assert.equal(later.body.total, 25000);
+  const flipII = await book([{ serviceId: svc('Flip II'), startsAt: at(D, '16:00'), hours: 1 }]);
+  assert.equal(flipII.status, 201, 'Flip II is sold on its own too');
+  assert.equal(flipII.body.total, 15000);
 });
 
 test('two or more sets held for the same hours get the 5% multi-set package', async () => {
   const r = await book([
-    { serviceId: svc('Halo'), startsAt: at(D, '16:00'), hours: 1 },
+    { serviceId: svc('The Russet'), startsAt: at(D, '16:00'), hours: 1 },
     { serviceId: svc('Dusk'), startsAt: at(D, '16:00'), hours: 1 },
   ]);
   assert.equal(r.status, 201, JSON.stringify(r.body));

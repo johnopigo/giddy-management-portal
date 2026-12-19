@@ -47,34 +47,52 @@ export function studioRoutes(router, writes, h) {
     return r;
   };
 
-  // The sets on the public page. A set (one bookable space) can be sold more than one way, like the
-  // Duo (one side or both sides): those are options of the same set.
+  // The sets on the public page. A set (one bookable space) can be sold more than one way: those are
+  // options of the same set. A set can also have sides, like Flip and Flip II: each side is sold on
+  // its own and "whole set" options (Flip & Flip II) take every side. Each side shows as its own set,
+  // with the whole-set options added, and all of them share the one space, so two customers can
+  // never hold the two sides in the same hour.
   const setsOf = async (c, unitId) => {
     const rows = (await c.query(
-      `SELECT s.id, s.name, s.description, s.price, s.min_slots, s.max_slots, s.photo_url, s.accent, s.sort_order,
+      `SELECT s.id, s.name, s.description, s.price, s.min_slots, s.max_slots, s.photo_url, s.accent, s.sort_order, s.whole_set,
               r.id AS resource_id, r.name AS resource_name
          FROM bookable_service s
          JOIN LATERAL (SELECT sr.resource_id FROM service_resource sr WHERE sr.service_id = s.id ORDER BY sr.role LIMIT 1) x ON true
          JOIN bookable_resource r ON r.id = x.resource_id AND r.is_active
         WHERE s.business_unit_id = $1 AND s.sales_background AND s.online_bookable AND s.is_active
         ORDER BY s.sort_order, s.name`, [unitId])).rows;
-    const sets = new Map();
+    const spaces = new Map();
     for (const s of rows) {
-      if (!sets.has(s.resource_id)) sets.set(s.resource_id, { id: s.resource_id, services: [] });
-      sets.get(s.resource_id).services.push(s);
+      if (!spaces.has(s.resource_id)) spaces.set(s.resource_id, []);
+      spaces.get(s.resource_id).push(s);
     }
-    return [...sets.values()].map(({ id, services }, i) => {
+    const option = (s, label) => ({ serviceId: s.id, price: Number(s.price), minHours: s.min_slots, maxHours: s.max_slots, label });
+    const cards = [];
+    for (const [resourceId, services] of spaces) {
+      const sides = services.filter((s) => !s.whole_set);
+      const whole = services.filter((s) => s.whole_set);
+      if (sides.length > 1) {
+        for (const side of sides) {
+          const options = [option(side, `${side.name} only`), ...whole.map((w) => option(w, 'Both sides'))];
+          cards.push({
+            id: side.id, resourceId, name: side.name, description: side.description,
+            photo: side.photo_url ?? null, accent: side.accent ?? whole.find((w) => w.accent)?.accent ?? null,
+            sides: sides.map((x) => x.name), options,
+          });
+        }
+        continue;
+      }
       const multi = services.length > 1;
       const first = services[0];
-      const options = services.map((s) => ({
-        serviceId: s.id, price: Number(s.price), minHours: s.min_slots, maxHours: s.max_slots,
-        label: multi ? (s.name.split(' · ')[1] ?? s.name) : 'Session',
-      })).sort((a, b) => a.price - b.price);
-      return {
-        id, number: i + 1, name: multi ? first.resource_name : first.name, description: first.description,
+      cards.push({
+        id: resourceId, resourceId, name: multi ? first.resource_name : first.name, description: first.description,
         photo: services.find((s) => s.photo_url)?.photo_url ?? null, accent: services.find((s) => s.accent)?.accent ?? null,
-        fromPrice: Math.min(...options.map((o) => o.price)), options,
-      };
+        options: services.map((s) => option(s, multi ? (s.name.split(' · ')[1] ?? s.name) : 'Session')),
+      });
+    }
+    return cards.map((card, i) => {
+      const options = card.options.sort((a, b) => a.price - b.price);
+      return { ...card, number: i + 1, fromPrice: Math.min(...options.map((o) => o.price)), options };
     });
   };
 
