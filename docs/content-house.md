@@ -8,18 +8,18 @@ Menu: **Front of house → Content Haus** (shown to anyone with money or setting
 
 | Tab | Who | What |
 |---|---|---|
-| Sales point | Desk, supervisor, manager | Today's sales, money collected, money owed, hours booked, refunds waiting, takings for 7 days, and the board of all six backgrounds by hour. Click a free cell to start a sale there. |
+| Sales point | Desk, supervisor, manager | Today's sales, money collected, money owed, hours booked, refunds waiting, takings for 7 days, and the board of all the sets by hour. Click a free cell to start a sale there. |
 | New sale | Desk, supervisor | Customer, backgrounds and hours, extras, payment (cash, transfer, bank POS, Paystack QR, or pay later). |
 | Sales | Desk, supervisor, manager | Search by sale number, customer or phone; open a sale for its receipt. |
 | Refunds | Everyone above | Refund requests and decisions. |
 | Daily report | Everyone above | Printable: sold, discounts, collected, refunded, by payment method, by staff (cash-up), by background, by extra, refunds, every sale. |
-| Pricelist | Manager (System Owner) | Backgrounds, packages, extras, VAT and the receipt footer. |
+| Pricelist | Manager (System Owner) | Sets (price, photo, colour), promo end date, online deposit, packages, extras, VAT and the receipt footer. |
 
 ## Rules
 
-- **Six backgrounds, each booked on its own.** Different customers can use different backgrounds at the same time. Every background in a sale becomes its own booking, so nobody can double-book it (the database refuses overlaps). A sale books all its backgrounds or none.
+- **Each set is booked on its own.** Different customers can use different backgrounds at the same time. Every background in a sale becomes its own booking, so nobody can double-book it (the database refuses overlaps). A sale books all its backgrounds or none.
 - **Multi-background package: 5% off the backgrounds** (not the extras) when the customer takes two or more backgrounds for the same hours and moves between them. The percentage and minimum are on the Pricelist.
-- **Flat pricing**: one price per background per hour; no peak or off-peak yet.
+- **Flat pricing**: one price per set per 60-minute session; no peak or off-peak yet.
 - **No VAT**: ORA is not VAT-registered, so the Content Haus VAT and service charge are 0. VAT stays a setting (Pricelist → Tax and receipt) for later. Receipts say "Not a VAT invoice".
 - **Refunds**: the desk asks; a **manager or supervisor** approves up to **50% of what the customer paid** (counting earlier refunds on the sale). Above 50%, only the **System Owner**. Nobody approves their own request (except the System Owner). Rejecting needs a note. The 50% cap is fixed in the database, not a setting, so it cannot be raised from the portal. Approvers get a notification; every step is in the audit log.
 - **Card refunds**: a Paystack or bank POS card payment is refunded in the Paystack dashboard or at the bank POS; the portal records it.
@@ -43,20 +43,50 @@ Two clearly marked test items are seeded for checking live Paystack:
 
 After the test, refund the ₦200 in the Paystack dashboard, then switch both off: untick **On sale** on the Content Haus Pricelist, and untick **Offered** for the Spa service (and deactivate the test room).
 
-## Placeholder prices
+## Sets and prices
 
-The starting prices are Yenagoa estimates from the pricing proposal and show a **Placeholder** badge until a manager saves or confirms each one on the Pricelist:
+Promo prices for early customers, valid **until 31 December 2026** (Pricelist → Public booking page → Promo ends). One session is 60 minutes; the studio is open 9am to 8pm every day.
 
-| Code | Background | ₦ / hour |
+| Code | Set | ₦ per session |
 |---|---|---|
-| BG1 | Studio White (cyclorama) | 20,000 |
-| BG2 | Pink Lounge | 15,000 |
-| BG3 | Black Luxe | 15,000 |
-| BG4 | Boho Living Room | 15,000 |
-| BG5 | Green Screen | 20,000 |
-| BG6 | Podcast Corner | 25,000 |
+| RUSSET | The Russet | 25,000 |
+| MOSS | The Moss | 20,000 |
+| DUSK | Dusk | 25,000 |
+| HALO | Halo | 25,000 |
+| IVORY | The Ivory | 20,000 |
+| NOOK | The Nook | 20,000 |
+| DUO2 | Duo · Both sides | 25,000 |
+| DUO1 | Duo · One side | 15,000 |
+| BACKDROP1 | Backdrop | 20,000 |
 
-Extras: lighting upgrade ₦5,000/hr, camera + operator ₦15,000/hr, content assistant ₦5,000/hr, makeup artist ₦15,000, basic video edit ₦10,000, extra guest ₦2,000. Rename the backgrounds to match the real sets.
+- **Duo** is one set with two options. Both share one booking slot, so two different customers can never hold the two sides in the same hour.
+- **Backdrop**: one is set up. Add more with **Pricelist → Add set** (each needs a code, e.g. BACKDROP2).
+- **When the promo ends**, the Pricelist shows a reminder: type the new prices, then clear or move the promo end date. The promo note disappears from the booking page by itself after the end date.
+- Extras (lighting, camera operator and so on) are still placeholder prices and only sold at the desk.
+
+## Public booking page
+
+Link to send customers: **`https://oralifestyle.ng/studio`** (it opens the Content Haus page). Staff find it at the top of the left menu under **Booking pages (public)**, with a button to open it and one to copy it. Add `?set=dusk` (or russet, moss, halo, ivory, nook, duo, backdrop) to open on a set.
+
+![Choose a set](screenshots/content-haus-booking/01-desktop-choose-set.jpg)
+
+- The customer picks a set (arrows, keyboard, swipe or the thumbnails), a day, a start time and how many sessions in a row. The page's photo and colours change with the set.
+- **Several sets or times**: "Add another set" keeps the choice and lets them add more (other sets, the same day or other days). Everything is booked together or not at all.
+- **Multi-set package (5% off)** is kept: it applies by itself when two or more different sets are booked for exactly the same hours (the customer moves between them). Sessions on different times pay the normal price.
+- **75% deposit through Paystack**; the balance is paid at the studio. Deposit % is on the Pricelist.
+- The sessions are **held for 15 minutes** while the customer pays. If the deposit is not paid by then, the hold is released and the sessions are free again (a late payment is flagged to the owner for a refund).
+- After paying, the customer gets a confirmation page (their private link) with the sessions, deposit paid, balance, and "Add to calendar".
+- The booking appears straight away on the **Sales point** board and in **Sales** as an online sale. Take the balance at the desk with **Take payment** as usual. The desk is notified when a deposit is paid.
+
+| | |
+|---|---|
+| ![Two sets, package](screenshots/content-haus-booking/02-desktop-two-sets-package.jpg) | ![Details](screenshots/content-haus-booking/03-desktop-details.jpg) |
+| ![Phone](screenshots/content-haus-booking/04-phone-set.jpg) | ![Phone booking](screenshots/content-haus-booking/05-phone-booking-sheet.jpg) |
+| ![Confirmation](screenshots/content-haus-booking/07-phone-confirmation.jpg) | ![Menu and pricelist](screenshots/content-haus-booking/06-staff-menu-and-pricelist.jpg) |
+
+### Changing the photos
+
+Each set's photo is in `web/public/content-haus/sets/` (russet, moss, dusk, halo, ivory, nook, duo, backdrop .jpg). The **Duo and Backdrop photos are generated placeholders**. To change one, either replace the file with the same name (portrait, about 1200×1600, under 400 KB) and update the portal, or put an `https://` link to the photo in the set's **Photo** box on the Pricelist. The **Colour** box sets that set's accent colour on the page.
 
 ## Screens
 

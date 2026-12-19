@@ -827,3 +827,17 @@ table.ch-board td:first-child { min-width: 150px; padding-right: 10px; }
   .tabs, .page-header .actions { display: none !important; }
   .report-print .card { break-inside: avoid; box-shadow: none; }
 }
+
+/* Public booking pages in the menu: open in a new tab, or copy the link to send to customers. */
+.nav-public { margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.nav-public-row { display: flex; align-items: center; gap: 4px; }
+.nav-public-row > a { flex: 1; min-width: 0; }
+.nav-public-row > a span { line-height: 1.25; }
+.nav-public-row > a .icon:last-child { margin-left: auto; opacity: 0.6; }
+.nav-copy {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface);
+  color: var(--brand); border-radius: 8px; padding: 7px; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.nav-copy span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.nav-copy:hover { background: var(--brand-soft); }
+.nav-copy.done { color: var(--good-ink); border-color: var(--good-ink); background: var(--good-bg); }

@@ -8,6 +8,7 @@ import { withContext } from '../db/context.js';
 import { hashToken } from '../auth/tokens.js';
 import { config } from '../config.js';
 import { gateway, gatewayName } from '../payments/gateway.js';
+import { studioRoutes } from './studioPublic.js';
 
 // ---------------------------------------------------------------------------------------------
 // Public booking pages. Nothing here needs a login: each request is resolved to a tenant by its
@@ -309,7 +310,7 @@ export function publicRoutes() {
     if (reference.startsWith('POS-')) {
       const { row } = await posSummary(req, reference);
       return res.json({ amount_due: row.amount, currency: row.currency, payment_status: row.status, unit_name: row.unit_name,
-        booking_ref: row.sale_number, return_url: `/book/pos-paid/${reference}` });
+        booking_ref: row.sale_number, return_url: row.gateway_data?.return_url ?? `/book/pos-paid/${reference}` });
     }
     const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [reference]))).rows[0];
     if (!t?.tenant_id) throw notFound('Payment not found.');
@@ -423,6 +424,9 @@ export function publicRoutes() {
     });
     res.json({ result, booking: await withContext(ctx(req, t), (c) => summary(c, t.booking_id)) });
   });
+
+  // ---------------- the ORÄ Content Haus booking page ----------------
+  studioRoutes(router, writes, { resolveSlug, ctx, setting, findOrCreateCustomer, publicBase, checkAhead, digitsOf });
 
   // ---------------- a tenant's public booking page ----------------
   router.get('/:slug', async (req, res) => {

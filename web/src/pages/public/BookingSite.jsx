@@ -15,7 +15,7 @@ const chargesText = (servicePct, vatPct) => [Number(servicePct) > 0 && 'service 
 const UNIT_COPY = {
   apartments: ['Stay with us', 'Serviced apartments by the night.'],
   spa: ['Spa treatments', 'Massages, facials and more.'],
-  content_studio: ['Studio hire', 'Podcast and video booths by the hour.'],
+  content_studio: ['ORÄ Content Haus', 'Styled photo and video sets, by the hour.'],
 };
 
 function BookingRoutes() {
@@ -71,7 +71,8 @@ function Home() {
       {site.data.units.length === 0 && <p className="muted">Online booking is not open at the moment. Please call us.</p>}
       <div className="choice-grid">
         {site.data.units.map((u) => (
-          <Link key={u.id} className="card choice" to={u.unit_type === 'apartments' ? `/book/${slug}/stay?unit=${u.id}` : `/book/${slug}/u/${u.id}`}>
+          <Link key={u.id} className="card choice" to={u.unit_type === 'apartments' ? `/book/${slug}/stay?unit=${u.id}`
+            : u.unit_type === 'content_studio' ? `/book/${slug}/studio?unit=${u.id}` : `/book/${slug}/u/${u.id}`}>
             <h2>{UNIT_COPY[u.unit_type]?.[0] ?? u.name}</h2>
             <p className="muted">{u.name} · {UNIT_COPY[u.unit_type]?.[1]}</p>
             <span className="link">Book →</span>
