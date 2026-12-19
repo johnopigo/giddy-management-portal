@@ -6,7 +6,7 @@ import { unauthorized, forbidden, HttpError } from '../lib/errors.js';
 export const SESSION_COOKIE = 'ora_session';
 
 // Secret parts of public addresses (a guest's booking link, a payment reference) are not logged.
-const redact = (path) => path.replace(/^(\/api\/public\/(?:manage|test-payments))\/[^/]+/, '$1/…');
+const redact = (path) => path.replace(/^(\/api\/public\/(?:manage|test-payments|pos-payments))\/[^/]+/, '$1/…');
 
 /** Attaches a correlation id and a req.db(fn) helper that runs fn inside the caller's security context. */
 export function requestContext(req, res, next) {
