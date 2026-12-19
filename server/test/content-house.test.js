@@ -76,7 +76,7 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   const board = (await desk.api.get(`${U()}/board?date=${D}`)).body;
   assert.equal(board.backgrounds.length, 8, 'a switched-off background is not sold; the Duo is one row (one set, two ways to sell it)');
   assert.equal(board.backgrounds.filter((b) => b.name === 'Duo').length, 1);
-  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '09:00' && b.hours[0].closes === '20:00'), 'sessions run 9am to 8pm');
+  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '08:00' && b.hours[0].closes === '18:00'), 'sessions run 8am to 6pm');
 });
 
 let single;
@@ -226,7 +226,7 @@ test('nobody but the System Owner approves their own refund; a rejection needs a
 
 test('a refund can release the bookings: the sale is cancelled and the backgrounds are free again', async () => {
   const r = await sell({
-    backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '18:00'), hours: 2 }],
+    backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '16:00'), hours: 2 }],
     payments: [{ method: 'cash', amount: 20000 }],
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -237,12 +237,12 @@ test('a refund can release the bookings: the sale is cancelled and the backgroun
   assert.equal(s.lines[0].appointment_status, 'cancelled');
   assert.equal(Number(s.written_off), 30000, 'the unpaid part is written off');
   assert.equal(Number(s.paid) - Number(s.refunded), 10000, 'half the deposit kept');
-  const again = await sell({ customerId: kola.id, backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '18:00'), hours: 1 }] });
+  const again = await sell({ customerId: kola.id, backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '16:00'), hours: 1 }] });
   assert.equal(again.status, 201, 'the time is free again');
 });
 
 test('cancelling a sale: unpaid is simple; money paid needs a refund or is kept as a fee', async () => {
-  const unpaid = (await sell({ backgrounds: [{ serviceId: bg('Dusk').service_id, startsAt: at(D, '19:00'), hours: 1 }] })).body.id;
+  const unpaid = (await sell({ backgrounds: [{ serviceId: bg('Dusk').service_id, startsAt: at(D, '15:00'), hours: 1 }] })).body.id;
   assert.equal((await desk.api.post(`${U()}/sales/${unpaid}/cancel`, { reason: 'No show on the phone' })).status, 204);
   assert.equal((await sale(unpaid)).status, 'cancelled');
 
