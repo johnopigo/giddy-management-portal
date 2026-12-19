@@ -10,6 +10,8 @@ import { addDays, formatDuration, localTime, longDate, todayIn } from '../../lib
 // pay the deposit, and come back to their booking through the private link they are given.
 
 const TZ = 'Africa/Lagos';
+/** "service charge and VAT", "VAT", … or '' when the unit charges neither. */
+const chargesText = (servicePct, vatPct) => [Number(servicePct) > 0 && 'service charge', Number(vatPct) > 0 && 'VAT'].filter(Boolean).join(' and ');
 const UNIT_COPY = {
   apartments: ['Stay with us', 'Serviced apartments by the night.'],
   spa: ['Spa treatments', 'Massages, facials and more.'],
@@ -116,6 +118,8 @@ function Stay() {
   const [error, setError] = useState(null);
   const finish = useFinish();
   const valid = checkOut > checkIn;
+  const stayUnit = site.data?.units.find((u) => u.id === unitId);
+  const stayCharges = chargesText(stayUnit?.service_pct, stayUnit?.vat_pct);
   const rooms = useLoad(() => (unitId && valid ? api.get(`/api/public/${slug}/rooms?unitId=${unitId}&checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}`) : Promise.resolve([])),
     [slug, unitId, checkIn, checkOut, adults]);
 
@@ -152,7 +156,7 @@ function Stay() {
             <h2>{r.name}</h2>
             {r.description && <p className="small">{r.description}</p>}
             <p className="muted small">Sleeps {r.max_adults}{r.amenities?.length ? ` · ${r.amenities.join(' · ')}` : ''}</p>
-            <p><strong>{formatMoney(r.stay_total)}</strong> <span className="muted small">for {r.nights} night{r.nights > 1 ? 's' : ''}, with service charge and VAT</span></p>
+            <p><strong>{formatMoney(r.stay_total)}</strong> <span className="muted small">for {r.nights} night{r.nights > 1 ? 's' : ''}{stayCharges ? `, with ${stayCharges}` : ''}</span></p>
             {Number(r.deposit) > 0 && <p className="small">Pay {Number(r.deposit) === Number(r.stay_total) ? 'in full' : formatMoney(r.deposit)} now to confirm</p>}
           </button>
         ))}
@@ -179,6 +183,7 @@ function Appointment() {
   const data = useLoad(() => api.get(`/api/public/${slug}/units/${unitId}/services`), [slug, unitId]);
   const [serviceId, setServiceId] = useState(null);
   const tz = data.data?.unit.timeZone ?? TZ;
+  const charges = chargesText(data.data?.unit.servicePct, data.data?.unit.vatPct);
   const [date, setDate] = useState(todayIn(TZ));
   const [slots, setSlots] = useState(1);
   const [time, setTime] = useState(null);
@@ -224,7 +229,7 @@ function Appointment() {
             <h2>{s.name}</h2>
             {s.description && <p className="small">{s.description}</p>}
             <p className="muted small">{s.mode === 'slot' ? `${formatDuration(s.duration_min)} slots, ${s.min_slots}–${s.max_slots}` : formatDuration(s.duration_min)}</p>
-            <p><strong>{formatMoney(s.price)}</strong>{s.mode === 'slot' && <span className="muted small"> per slot</span>}<span className="muted small"> + service charge and VAT</span></p>
+            <p><strong>{formatMoney(s.price)}</strong>{s.mode === 'slot' && <span className="muted small"> per slot</span>}{charges && <span className="muted small"> + {charges}</span>}</p>
           </button>
         ))}
       </div>
@@ -254,7 +259,7 @@ function Appointment() {
       {service && time && (
         <form className="card form-grid" onSubmit={submit}>
           <h2 className="full">{service.name} · {longDate(date)}, {localTime(time.starts_at, tz)}–{localTime(time.ends_at, tz)}</h2>
-          <p className="full">{formatMoney(price)} + service charge and VAT{deposit > 0 ? `. A deposit of ${formatMoney(deposit)} secures your booking; the rest is paid on the day.` : ', paid on the day.'}</p>
+          <p className="full">{formatMoney(price)}{charges ? ` + ${charges}` : ''}{deposit > 0 ? `. A deposit of ${formatMoney(deposit)} secures your booking; the rest is paid on the day.` : ', paid on the day.'}</p>
           <GuestFields guest={guest} setGuest={setGuest} />
           <label className="full">Anything we should know?<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={unit.unitType === 'spa' ? 'Preferences, occasion…' : 'What you are recording, equipment needed…'} /></label>
           <div className="full">

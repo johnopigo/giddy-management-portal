@@ -46,6 +46,10 @@ export async function resetDatabase() {
         { key: 'partner', email: 'partner@test.local', fullName: 'Spa Partner', role: 'BU_PARTNER', unit: 'SPA', password: PASSWORD, mustChangePassword: false },
       ],
     });
+    // The tests exercise the VAT and service-charge arithmetic, so give every unit non-zero rates
+    // (production defaults are 0: ORA is not VAT-registered).
+    await c.query(`UPDATE business_unit_setting SET value = CASE key WHEN 'tax.vat_pct' THEN '7.5'::jsonb ELSE '10'::jsonb END
+                    WHERE tenant_id = $1 AND key IN ('tax.vat_pct', 'charges.service_pct')`, [seeded.tenantId]);
     await c.query('COMMIT');
     return seeded;
   } finally {
