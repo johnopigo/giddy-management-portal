@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon.jsx';
 import { addDays, hmToMinutes, localTime, longDate, todayIn, zonedIso } from '../lib/time.js';
 import { saleTotals } from '../lib/contentHouse.js';
 
-// ORÄ Content House: the sales point (dashboard, new sale, sales, refunds, daily report) and the
+// ORÄ Content Haus: the sales point (dashboard, new sale, sales, refunds, daily report) and the
 // managers' pricelist. Every rule is enforced again by the API and the database.
 
 export const TZ = 'Africa/Lagos';
@@ -40,10 +40,10 @@ export function ContentHousePage() {
   const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : tabs[0]?.[0];
   const go = (t, extra = {}) => setParams({ tab: t, ...extra });
 
-  if (units.length === 0) return <><PageHeader title="Content House" /><div className="card muted">You have no access to the Content House.</div></>;
+  if (units.length === 0) return <><PageHeader title="Content Haus" /><div className="card muted">You have no access to the Content Haus.</div></>;
   return (
     <>
-      <PageHeader title="ORÄ Content House" subtitle="Sell backgrounds by the hour, packages and extras; take payment; give receipts."
+      <PageHeader title="ORÄ Content Haus" subtitle="Sell backgrounds by the hour, packages and extras; take payment; give receipts."
         actions={<UnitPicker units={units} value={unitId} onChange={setUnitId} />} />
       <ErrorNote error={rights.error} />
       {r && <Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}
@@ -515,7 +515,7 @@ function DailyReport({ unitId }) {
       <ErrorNote error={r.error} />
       {x && (
         <div className="report-print">
-          <h2 className="print-only">ORÄ Content House · daily sales report · {longDate(date)}</h2>
+          <h2 className="print-only">ORÄ Content Haus · daily sales report · {longDate(date)}</h2>
           <div className="stat-cards">
             <StatCard icon="sales" tone="1" label="Sold (after discounts)" value={naira(x.totals.sold)} foot={`${x.totals.sales} sales · ${x.totals.cancelled} cancelled`} />
             <StatCard icon="sparkle" tone="2" label="Package discounts" value={naira(x.totals.discounts)} foot={`List value ${naira(x.totals.list_value)}`} />

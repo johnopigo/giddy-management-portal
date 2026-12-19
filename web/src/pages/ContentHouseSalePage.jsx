@@ -11,7 +11,7 @@ import { localTime } from '../lib/time.js';
 import { refundPct } from '../lib/contentHouse.js';
 import { CHANNEL, METHOD, REFUND_STATUS, RefundDecision, SALE_STATUS, TZ } from './ContentHousePage.jsx';
 
-// One Content House sale: the printable receipt, taking the balance (desk or Paystack QR),
+// One Content Haus sale: the printable receipt, taking the balance (desk or Paystack QR),
 // asking for a refund, deciding refunds, and cancelling.
 
 const naira = (n) => formatMoney(n).replace('NGN', '₦');
@@ -216,7 +216,7 @@ function TakePayment({ unitId, sale, due, autoPaystack, onDone }) {
     return () => clearInterval(t);
   }, [link, unitId, sale.id, onDone]);
 
-  const share = link && `https://wa.me/?text=${encodeURIComponent(`ORÄ Content House ${sale.sale_number}: pay ${naira(link.amount)} here ${link.url}`)}`;
+  const share = link && `https://wa.me/?text=${encodeURIComponent(`ORÄ Content Haus ${sale.sale_number}: pay ${naira(link.amount)} here ${link.url}`)}`;
 
   return (
     <section className="card">

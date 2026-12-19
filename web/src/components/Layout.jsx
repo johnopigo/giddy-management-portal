@@ -16,7 +16,7 @@ function buildNav(me) {
     { group: 'Overview', to: '/reports', label: 'Reports', icon: 'reports', show: hasClass('FIN') },
     { group: 'Front of house', to: '/front-desk', label: 'Front desk', icon: 'frontDesk', show: me.scope.some((s) => s.unit_type === 'apartments' && s.access.OPS) },
     { group: 'Front of house', to: '/appointments', label: 'Appointments', icon: 'calendar', show: me.scope.some((s) => ['spa', 'content_studio'].includes(s.unit_type) && s.access.OPS) },
-    { group: 'Front of house', to: '/content-house', label: 'Content House', icon: 'sparkle', show: me.scope.some((s) => s.unit_type === 'content_studio' && (s.access.FIN || s.access.CFG)) },
+    { group: 'Front of house', to: '/content-house', label: 'Content Haus', icon: 'sparkle', show: me.scope.some((s) => s.unit_type === 'content_studio' && (s.access.FIN || s.access.CFG)) },
     { group: 'Front of house', to: '/till', label: 'Till', icon: 'till', show: me.scope.some((s) => s.access.FIN === 'write') },
     { group: 'Front of house', to: '/sales', label: 'Sales', icon: 'sales', show: hasClass('FIN') },
     { group: 'Front of house', to: '/customers', label: 'Customers', icon: 'customers', show: hasClass('OPS') },

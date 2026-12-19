@@ -257,7 +257,7 @@ export function publicRoutes() {
     if (g.name !== 'paystack' || !g.verifySignature(req.rawBody, req.get('x-paystack-signature'))) return res.status(401).end();
     const event = req.body;
     if (event?.event === 'charge.success' && /^POS-/.test(String(event.data?.reference ?? ''))) {
-      // A card payment taken at the Content House desk (link / QR): applied to its sale.
+      // A card payment taken at the Content Haus desk (link / QR): applied to its sale.
       const t = (await withContext({}, (c) => c.query('SELECT * FROM ch.resolve_payment($1)', [event.data.reference]))).rows[0];
       if (t?.tenant_id && t.agent_id) {
         await withContext(ctx(req, t), (c) => c.query('SELECT ch.apply_gateway_result($1, $2, $3, $4)',
@@ -273,7 +273,7 @@ export function publicRoutes() {
     res.status(200).end();
   });
 
-  // ---------------- Content House desk payments (link / QR on the customer's phone) ----------------
+  // ---------------- Content Haus desk payments (link / QR on the customer's phone) ----------------
   // The page Paystack returns the customer's phone to: shows only the amount, the sale number and whether it is paid.
   const posSummary = async (req, reference) => {
     const t = (await withContext({}, (c) => c.query('SELECT * FROM ch.resolve_payment($1)', [reference]))).rows[0];

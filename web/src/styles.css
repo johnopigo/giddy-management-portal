@@ -738,7 +738,7 @@ table.cal td span.today { background: var(--brand); color: #fff; font-weight: 70
   .install-actions button { padding: 6px 10px; font-size: 0.8rem; }
 }
 
-/* ---------------- ORÄ Content House sales point ---------------- */
+/* ---------------- ORÄ Content Haus sales point ---------------- */
 .good-text { color: var(--good-ink); }
 .warn-text { color: var(--warn-ink); }
 .bad-text { color: var(--bad-ink); }

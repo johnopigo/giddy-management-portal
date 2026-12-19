@@ -1,4 +1,4 @@
-// ORÄ Content House sales: the pricelist (managers only), the desk point of sale (backgrounds by the hour,
+// ORÄ Content Haus sales: the pricelist (managers only), the desk point of sale (backgrounds by the hour,
 // several customers at once, a 5% multi-background package, extras), payments by cash, transfer, bank POS
 // and Paystack (link / QR), refunds approved by a manager or supervisor up to 50% of what was paid (more
 // needs the System Owner), the daily report, and the ₦200 Spa test treatment.

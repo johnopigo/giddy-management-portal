@@ -87,7 +87,7 @@ export function AppointmentPage() {
       )}
       {a.sale_id && (
         <section className="card">
-          <h2>Sold at the Content House desk</h2>
+          <h2>Sold at the Content Haus desk</h2>
           <p className="muted small">This booking is paid, refunded or cancelled on its sale, not on its own bill.</p>
           <Link to={`/content-house/${unitId}/sales/${a.sale_id}`}>Open sale {a.sale_number ?? ''}</Link>
         </section>

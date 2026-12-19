@@ -1,5 +1,5 @@
 -- =====================================================================
--- 018 ORÄ Content House sales (studio point of sale)
+-- 018 ORÄ Content Haus sales (studio point of sale)
 --
 --   Pricelist   backgrounds (hourly slot services, one per background), extras and
 --               packages, all set by managers; seeded with placeholder prices.
@@ -40,7 +40,7 @@ SELECT r.id, 'refunds.approve' FROM role r WHERE r.tenant_id IS NULL AND r.code 
 -- ---------------------------------------------------------------------
 -- Pricelist
 -- ---------------------------------------------------------------------
--- A background is an hourly slot service marked for sale at the Content House desk.
+-- A background is an hourly slot service marked for sale at the Content Haus desk.
 ALTER TABLE bookable_service
   ADD COLUMN sales_background boolean NOT NULL DEFAULT false,
   ADD COLUMN price_confirmed  boolean NOT NULL DEFAULT true,
@@ -381,7 +381,7 @@ BEGIN
   SELECT * INTO bu FROM business_unit WHERE id = p_bu AND tenant_id = sec.current_tenant_id();
   IF NOT FOUND OR NOT sec.has_scope(p_bu, 'FIN') THEN RAISE EXCEPTION 'business unit not found' USING ERRCODE = 'no_data_found'; END IF;
   IF bu.unit_type <> 'content_studio' THEN
-    RAISE EXCEPTION 'Content House sales are for the content studio' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'Content Haus sales are for the content studio' USING ERRCODE = 'check_violation';
   END IF;
   IF NOT sec.has_scope(p_bu, 'FIN', true) OR NOT sec.has_scope(p_bu, 'OPS', true) THEN
     RAISE EXCEPTION 'you cannot sell in this unit' USING ERRCODE = 'insufficient_privilege';
@@ -785,7 +785,7 @@ BEGIN
   a := bk.lock_appointment(p_appt);
   IF p_action NOT IN ('cancelled', 'no_show') THEN RAISE EXCEPTION 'unknown action' USING ERRCODE = 'check_violation'; END IF;
   IF a.sale_id IS NOT NULL AND p_action = 'cancelled' AND coalesce(current_setting('ch.sale_op', true), '') <> 'on' THEN
-    RAISE EXCEPTION 'this booking was sold at the Content House desk: cancel or refund it on its sale (%)',
+    RAISE EXCEPTION 'this booking was sold at the Content Haus desk: cancel or refund it on its sale (%)',
       (SELECT sale_number FROM studio_sale WHERE id = a.sale_id) USING ERRCODE = 'check_violation';
   END IF;
   IF a.status <> 'booked' THEN
@@ -838,7 +838,7 @@ DECLARE
 BEGIN
   a := bk.lock_appointment(p_appt);
   IF a.sale_id IS NOT NULL THEN
-    RAISE EXCEPTION 'this booking was sold at the Content House desk: sell the extra hours as a new sale from its end time'
+    RAISE EXCEPTION 'this booking was sold at the Content Haus desk: sell the extra hours as a new sale from its end time'
       USING ERRCODE = 'check_violation';
   END IF;
   SELECT * INTO s FROM bookable_service WHERE id = a.service_id;
@@ -898,10 +898,10 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------
--- Seed: the Content House pricelist (placeholder prices, flagged until a manager confirms them),
+-- Seed: the Content Haus pricelist (placeholder prices, flagged until a manager confirms them),
 -- no VAT (ORA is not VAT-registered), and a ₦200 test item for checking live Paystack payments.
 -- ---------------------------------------------------------------------
--- Seeds a Content House unit's pricelist (idempotent). Called below for existing units; the platform
+-- Seeds a Content Haus unit's pricelist (idempotent). Called below for existing units; the platform
 -- (owner connection) can call it for a unit created later.
 CREATE FUNCTION ch.seed_pricelist(p_bu uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -956,10 +956,10 @@ BEGIN
 
   INSERT INTO business_unit_setting (tenant_id, business_unit_id, key, value)
   VALUES (bu.tenant_id, bu.id, 'sales.receipt_footer',
-          to_jsonb('Thank you for creating with ORÄ Content House. Bookings can be moved up to 24 hours before the start time.'::text))
+          to_jsonb('Thank you for creating with ORÄ Content Haus. Bookings can be moved up to 24 hours before the start time.'::text))
   ON CONFLICT (business_unit_id, key) DO NOTHING;
 
-  -- ORA is not VAT-registered: no VAT (and no service charge) on Content House sales and bookings.
+  -- ORA is not VAT-registered: no VAT (and no service charge) on Content Haus sales and bookings.
   -- Both stay settings (Pricelist > Receipt and tax) for when that changes. Only run at setup.
   INSERT INTO business_unit_setting (tenant_id, business_unit_id, key, value)
   SELECT bu.tenant_id, bu.id, k, '0'::jsonb FROM unnest(ARRAY['tax.vat_pct', 'charges.service_pct']) k

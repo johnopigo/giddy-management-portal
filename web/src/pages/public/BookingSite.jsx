@@ -367,7 +367,7 @@ function TestPayment() {
   );
 }
 
-// Where Paystack sends a Content House customer's phone after paying a sale's QR code or link.
+// Where Paystack sends a Content Haus customer's phone after paying a sale's QR code or link.
 function PosPaid() {
   const { reference } = useParams();
   const [data, setData] = useState(null);

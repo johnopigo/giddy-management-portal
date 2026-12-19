@@ -7,7 +7,7 @@ import { config } from '../config.js';
 import { gateway, gatewayName } from '../payments/gateway.js';
 
 // ---------------------------------------------------------------------------------------------
-// ORÄ Content House sales: the pricelist (managers), the point of sale (desk), refunds with
+// ORÄ Content Haus sales: the pricelist (managers), the point of sale (desk), refunds with
 // approval, Paystack link/QR payments, receipts and the daily sales report. Every rule about
 // money and bookings is enforced in the database (ch.* and bk.* functions, row-level security).
 // ---------------------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
-# ORÄ Content House sales point
+# ORÄ Content Haus sales point
 
-Menu: **Front of house → Content House** (shown to anyone with money or settings access to a Content Studio unit).
+Menu: **Front of house → Content Haus** (shown to anyone with money or settings access to a Content Studio unit).
 
 ![Sales point](screenshots/content-house/01-sales-point-dashboard.png)
 
@@ -20,11 +20,11 @@ Menu: **Front of house → Content House** (shown to anyone with money or settin
 - **Six backgrounds, each booked on its own.** Different customers can use different backgrounds at the same time. Every background in a sale becomes its own booking, so nobody can double-book it (the database refuses overlaps). A sale books all its backgrounds or none.
 - **Multi-background package: 5% off the backgrounds** (not the extras) when the customer takes two or more backgrounds for the same hours and moves between them. The percentage and minimum are on the Pricelist.
 - **Flat pricing**: one price per background per hour; no peak or off-peak yet.
-- **No VAT**: ORA is not VAT-registered, so the Content House VAT and service charge are 0. VAT stays a setting (Pricelist → Tax and receipt) for later. Receipts say "Not a VAT invoice".
+- **No VAT**: ORA is not VAT-registered, so the Content Haus VAT and service charge are 0. VAT stays a setting (Pricelist → Tax and receipt) for later. Receipts say "Not a VAT invoice".
 - **Refunds**: the desk asks; a **manager or supervisor** approves up to **50% of what the customer paid** (counting earlier refunds on the sale). Above 50%, only the **System Owner**. Nobody approves their own request (except the System Owner). Rejecting needs a note. The 50% cap is fixed in the database, not a setting, so it cannot be raised from the portal. Approvers get a notification; every step is in the audit log.
 - **Card refunds**: a Paystack or bank POS card payment is refunded in the Paystack dashboard or at the bank POS; the portal records it.
 - **Cancelling** releases the bookings and writes off anything owed. If the customer has paid, either request a refund first or keep the money as a cancellation fee.
-- **Sold bookings** show "Sold at the Content House desk" on the appointment page. They can be moved to another time but not made longer or charged there; extra time is sold as a new sale.
+- **Sold bookings** show "Sold at the Content Haus desk" on the appointment page. They can be moved to another time but not made longer or charged there; extra time is sold as a new sale.
 
 ## Roles
 
@@ -39,9 +39,9 @@ Choose **Paystack QR** when selling (or **Take payment → Paystack QR** on a sa
 Two clearly marked test items are seeded for checking live Paystack:
 
 1. **Spa → "TEST: Paystack ₦200 check"** (code TEST200): 15 minutes, 100% deposit, bookable online, on its own "TEST: Paystack check room" so it never blocks a real room. The Spa needs online booking on: Organisation → Spa settings → `online.enabled` = `true`.
-2. **Content House → extra "TEST: Paystack ₦200 check"** (code TEST200): sell it on its own at the desk and pay with Paystack QR.
+2. **Content Haus → extra "TEST: Paystack ₦200 check"** (code TEST200): sell it on its own at the desk and pay with Paystack QR.
 
-After the test, refund the ₦200 in the Paystack dashboard, then switch both off: untick **On sale** on the Content House Pricelist, and untick **Offered** for the Spa service (and deactivate the test room).
+After the test, refund the ₦200 in the Paystack dashboard, then switch both off: untick **On sale** on the Content Haus Pricelist, and untick **Offered** for the Spa service (and deactivate the test room).
 
 ## Placeholder prices
 
