@@ -19,6 +19,11 @@ function hourLabel(instant, tz = TZ) {
   const s = h % 12 === 0 ? 12 : h % 12;
   return `${s}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`;
 }
+/** '08:00' → '8am', '17:30' → '5:30pm'. */
+function hmLabel(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 === 0 ? 12 : h % 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 || h === 24 ? 'am' : 'pm'}`;
+}
 const dayParts = (date) => {
   const d = new Date(`${date}T12:00:00Z`);
   return {
@@ -166,28 +171,133 @@ function Filmstrip({ sets, index, onPick, avail }) {
 }
 
 // ------------------------------------------------------------------ the booking card
-function dayInStrip(today, d, maxDays) {
-  return d >= today && d <= addDays(today, Math.min(13, maxDays));
+const dayNumber = (date) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+const daysBetween = (a, b) => Math.round(dayNumber(b) - dayNumber(a));
+const utcNoon = (date) => new Date(`${date}T12:00:00Z`);
+const monthName = (date, style = 'long', year = true) =>
+  utcNoon(date).toLocaleDateString('en-GB', { month: style, ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+/** 'December 2026', or 'Dec – Jan 2027' when the week runs into the next month. */
+function weekTitle(first, last) {
+  if (first.slice(0, 7) === last.slice(0, 7)) return monthName(first);
+  return `${monthName(first, 'short', first.slice(0, 4) !== last.slice(0, 4))} – ${monthName(last, 'short')}`;
+}
+const addMonths = (ym, n) => {
+  const [y, m] = ym.split('-').map(Number);
+  const k = y * 12 + (m - 1) + n;
+  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`;
+};
+const Chevron = ({ left }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={left ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'} />
+  </svg>
+);
+const CalendarIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
+
+/** Free sessions of a set on a day: a number, or undefined while it loads. */
+const freeOf = (info, date, setId) => info[date]?.[setId];
+
+/** One week of seven equal days, previous/next week arrows, and a month calendar for later dates. */
+function DayPicker({ today, value, onChange, maxDays, setId, info, onNeed }) {
+  const last = addDays(today, maxDays);
+  const [weekStart, setWeekStart] = useState(today);
+  const [calendar, setCalendar] = useState(false);
+  // The strip always shows the week that holds the chosen day (weeks start today, then every 7 days).
+  useEffect(() => {
+    const off = daysBetween(today, value);
+    const cur = daysBetween(today, weekStart);
+    if (off < cur || off >= cur + 7) setWeekStart(addDays(today, Math.max(0, Math.floor(off / 7) * 7)));
+  }, [today, value]);
+  useEffect(() => { onNeed(weekStart, 7); }, [weekStart, onNeed]);
+  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+  const offset = daysBetween(today, weekStart);
+
+  return (
+    <>
+      <div className="chs-label row">
+        <span>Day</span>
+        <button type="button" className="chs-cal-link" aria-expanded={calendar} onClick={() => setCalendar(!calendar)}>
+          <CalendarIcon />{calendar ? 'Close calendar' : 'Open calendar'}
+        </button>
+      </div>
+      {!calendar && (
+        <>
+          <div className="chs-week-head">
+            <button type="button" className="chs-step" disabled={offset <= 0} onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Previous week"><Chevron left /></button>
+            <b aria-live="polite">{weekTitle(week[0], week[6])}</b>
+            <button type="button" className="chs-step" disabled={week[6] >= last} onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label="Next week"><Chevron /></button>
+          </div>
+          <div className="chs-week" role="radiogroup" aria-label="Day">
+            {week.map((d) => {
+              const p = dayParts(d);
+              const n = daysBetween(today, d);
+              const free = freeOf(info, d, setId);
+              const on = d === value;
+              const out = d > last;
+              const full = free === 0;
+              return (
+                <button type="button" role="radio" aria-checked={on} key={d} disabled={!on && (out || full)}
+                  className={`chs-date${on ? ' on' : ''}${full ? ' full' : ''}`} onClick={() => onChange(d)}
+                  aria-label={`${p.long}${full ? ', fully booked' : free ? `, ${free} ${free === 1 ? 'session' : 'sessions'} free` : ''}`}>
+                  <span>{n === 0 ? 'Today' : n === 1 ? 'Tmrw' : p.dow}</span><b>{p.num}</b>
+                  {free > 0 && <i aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {calendar && (
+        <MonthCalendar today={today} last={last} value={value} setId={setId} info={info} onNeed={onNeed}
+          onPick={(d) => { onChange(d); setCalendar(false); }} />
+      )}
+    </>
+  );
 }
 
-function DateStrip({ today, value, onChange, maxDays }) {
-  const days = useMemo(() => Array.from({ length: Math.min(14, maxDays + 1) }, (_, i) => addDays(today, i)), [today, maxDays]);
+function MonthCalendar({ today, last, value, setId, info, onNeed, onPick }) {
+  const [month, setMonth] = useState(value.slice(0, 7));
+  const first = `${month}-01`;
+  const count = daysBetween(first, `${addMonths(month, 1)}-01`);
+  useEffect(() => {
+    const from = first < today ? today : first;
+    const end = addDays(first, count - 1) < last ? addDays(first, count - 1) : last;
+    if (end >= from) onNeed(from, daysBetween(from, end) + 1);
+  }, [first, count, today, last, onNeed]);
+  const lead = (utcNoon(first).getUTCDay() + 6) % 7; // Monday first
   return (
-    <div className="chs-dates" role="radiogroup" aria-label="Day">
-      {days.map((d, i) => {
-        const p = dayParts(d);
-        return (
-          <button type="button" role="radio" aria-checked={d === value} key={d} className={`chs-date${d === value ? ' on' : ''}`} onClick={() => onChange(d)}>
-            <span>{i === 0 ? 'Today' : i === 1 ? 'Tmrw' : p.dow}</span><b>{p.num}</b><span>{p.mon}</span>
-          </button>
-        );
-      })}
+    <div className="chs-month">
+      <div className="chs-month-head">
+        <button type="button" className="chs-step" disabled={month <= today.slice(0, 7)} onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month"><Chevron left /></button>
+        <b>{monthName(first)}</b>
+        <button type="button" className="chs-step" disabled={month >= last.slice(0, 7)} onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month"><Chevron /></button>
+      </div>
+      <div className="chs-month-grid" role="grid" aria-label={monthName(first)}>
+        {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => <span key={w} aria-hidden="true">{w}</span>)}
+        {Array.from({ length: lead }, (_, i) => <em key={`x${i}`} />)}
+        {Array.from({ length: count }, (_, i) => {
+          const d = addDays(first, i);
+          const free = freeOf(info, d, setId);
+          const off = d < today || d > last || free === 0;
+          return (
+            <button type="button" key={d} disabled={off && d !== value} onClick={() => onPick(d)}
+              className={`chs-mday${d === value ? ' on' : ''}${d === today ? ' today' : ''}`}
+              aria-label={`${dayParts(d).long}${free === 0 ? ', fully booked' : ''}`} aria-pressed={d === value}>
+              {i + 1}{free > 0 && <i aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="chs-legend"><span><i />Times free</span><span><s>12</s>Full or closed</span></div>
     </div>
   );
 }
 
 function TimeGrid({ slots, start, hours, onPick, inPlan, tz }) {
-  if (!slots) return <div className="chs-times loading" aria-busy="true">{Array.from({ length: 11 }, (_, i) => <span key={i} className="chs-time skeleton" />)}</div>;
+  if (!slots) return <div className="chs-times loading" aria-busy="true">{Array.from({ length: 10 }, (_, i) => <span key={i} className="chs-time skeleton" />)}</div>;
   if (slots.length === 0) return <p className="chs-muted">Closed on this day.</p>;
   const now = Date.now();
   const startIdx = slots.findIndex((s) => s.startsAt === start);
@@ -274,6 +384,28 @@ export function StudioBooking() {
       .catch((err) => { setAvail((a) => ({ ...a, [d]: {} })); setFormError(err); });
   }, [site, slug]);
   useEffect(() => { loadDay(date); }, [date, loadDay]);
+
+  // Free sessions per set for a run of days (the week strip and the month calendar).
+  const [dayInfo, setDayInfo] = useState({});
+  const asked = useRef(new Set());
+  const loadDays = useCallback((from, n) => {
+    const key = `${from}|${n}`;
+    if (!site || asked.current.has(key)) return;
+    asked.current.add(key);
+    api.get(`/api/public/${slug}/studio/days?unitId=${site.unit.id}&from=${from}&days=${n}`)
+      .then((r) => setDayInfo((x) => ({ ...x, ...r.days })))
+      .catch(() => asked.current.delete(key));
+  }, [site, slug]);
+
+  // Late in the day (or when today is fully booked) start on the first day that still has times.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current || !site || date !== site.today) return;
+    const setId = site.sets[index]?.id;
+    if (freeOf(dayInfo, site.today, setId) !== 0) return;
+    const next = Array.from({ length: 7 }, (_, i) => addDays(site.today, i)).find((d) => freeOf(dayInfo, d, setId) > 0);
+    if (next) { moved.current = true; setDate(next); }
+  }, [dayInfo, site, date, index]);
 
   const sets = site?.sets ?? [];
   const set = sets[index];
@@ -399,15 +531,8 @@ export function StudioBooking() {
           )}
           {set.options.length > 1 && <p className="chs-hint">One customer per session: the other side is never sold to someone else.</p>}
 
-          <div className="chs-label row">
-            <span>Day</span>
-            <label className="chs-other-date">
-              {dayInStrip(site.today, date, site.maxDaysAhead) ? 'Other date' : `${dayParts(date).dow} ${dayParts(date).num} ${dayParts(date).mon}`}
-              <input type="date" min={site.today} max={addDays(site.today, site.maxDaysAhead)} value={date} aria-label="Pick another day"
-                onChange={(e) => { if (e.target.value) { setDate(e.target.value); setStart(null); setHours(1); } }} />
-            </label>
-          </div>
-          <DateStrip today={site.today} value={date} maxDays={site.maxDaysAhead} onChange={(d) => { setDate(d); setStart(null); setHours(1); }} />
+          <DayPicker today={site.today} value={date} maxDays={site.maxDaysAhead} setId={set.id} info={dayInfo} onNeed={loadDays}
+            onChange={(d) => { setDate(d); setStart(null); setHours(1); }} />
 
           <div className="chs-label row">
             <span>Time {!current && <em>60-min sessions</em>}</span>
@@ -513,7 +638,7 @@ export function StudioBooking() {
         <Logo />
         <div className="chs-top-right">
           {site.promo && <span className="chs-promo"><i /><span className="long">{site.promo.label} · until {dayParts(site.promo.until).num} {dayParts(site.promo.until).mon}</span><span className="short">Promo till {dayParts(site.promo.until).num} {dayParts(site.promo.until).mon}</span></span>}
-          <span className="chs-hours">Open daily · 9am – 8pm</span>
+          {site.hours?.opens && <span className="chs-hours">Open daily · {hmLabel(site.hours.opens)} – {hmLabel(site.hours.closes)}</span>}
         </div>
       </header>
       {site.gateway === 'test' && <div className="chs-testbar">Test mode: payments are simulated and no money moves.</div>}

@@ -1,5 +1,5 @@
 // The ORÄ Content Haus public booking page: the real sets at their promo prices, 60-minute sessions
-// from 9am to 8pm, several sessions and sets in one booking, the Duo (one side or both, never two
+// from 8am to 6pm, several sessions and sets in one booking, the Duo (one side or both, never two
 // customers in the same hour), a 75% deposit through Paystack, the balance at the studio's point of
 // sale, unpaid holds released, and limits on unpaid bookings.
 import { test, before, after } from 'node:test';
@@ -57,18 +57,35 @@ test('the page lists the sets with photos, colours and promo prices; the Duo is 
   assert.equal((await pub.get('/_site')).body.slug, slug, 'the short link /studio finds the page');
 });
 
-test('every set has eleven 60-minute sessions, 9am to 8pm', async () => {
+test('every set has ten 60-minute sessions, 8am to 6pm (the last starts at 5pm)', async () => {
   const a = (await pub.get(`/${slug}/studio/availability?date=${D}`)).body;
   for (const s of site.sets) {
-    assert.equal(a.sets[s.id].length, 11, s.name);
-    assert.equal(new Date(a.sets[s.id][0].startsAt).toISOString(), new Date(at(D, '09:00')).toISOString());
-    assert.equal(new Date(a.sets[s.id][10].startsAt).toISOString(), new Date(at(D, '19:00')).toISOString());
+    assert.equal(a.sets[s.id].length, 10, s.name);
+    assert.equal(new Date(a.sets[s.id][0].startsAt).toISOString(), new Date(at(D, '08:00')).toISOString());
+    assert.equal(new Date(a.sets[s.id][9].startsAt).toISOString(), new Date(at(D, '17:00')).toISOString());
     assert.ok(a.sets[s.id].every((x) => x.free));
   }
-  const late = await book([{ serviceId: svc('Halo'), startsAt: at(D, '19:00'), hours: 2 }]);
-  assert.equal(late.status, 409, 'nothing runs past 8pm');
+  assert.deepEqual((await pub.get(`/${slug}/studio`)).body.hours, { opens: '08:00', closes: '18:00' });
+  assert.ok(set('Halo').options.every((o) => o.maxHours === 10), 'a run is at most the ten sessions of a day');
+  const late = await book([{ serviceId: svc('Halo'), startsAt: at(D, '17:00'), hours: 2 }]);
+  assert.equal(late.status, 409, 'nothing runs past 6pm');
   assert.match(late.body.error, /Halo/);
-  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '08:00'), hours: 1 }])).status, 409, 'or starts before 9am');
+  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '18:00'), hours: 1 }])).status, 409, 'or starts at 6pm');
+  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '07:00'), hours: 1 }])).status, 409, 'or starts before 8am');
+});
+
+test('the day picker gets the free sessions of every set for a week or a month', async () => {
+  const r = await pub.get(`/${slug}/studio/days?from=${D}&days=7`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(Object.keys(r.body.days), Array.from({ length: 7 }, (_, i) => day(4 + i)));
+  for (const s of site.sets) assert.equal(r.body.days[D][s.id], 10, s.name);
+  assert.equal((await pub.get(`/${slug}/studio/days?from=${D}&days=43`)).status, 400, 'at most six weeks at a time');
+  const F = day(30);
+  const g = await book([{ serviceId: svc('Halo'), startsAt: at(F, '08:00'), hours: 10 }]);
+  assert.equal(g.status, 201, JSON.stringify(g.body));
+  const after = (await pub.get(`/${slug}/studio/days?from=${F}&days=1`)).body.days[F];
+  assert.equal(after[set('Halo').id], 0, 'a fully booked day shows no free sessions');
+  assert.equal(after[set('Dusk').id], 10);
 });
 
 let first;
@@ -184,8 +201,8 @@ test('limits: a guest may hold only a few unpaid bookings; the test page is not 
   await ownerQuery(`UPDATE business_unit_setting SET value = '1' WHERE business_unit_id = $1 AND key = 'online.max_open_per_guest'`, [seed.units.STUDIO]);
   await ownerQuery(`UPDATE studio_sale SET hold_expires_at = NULL WHERE source = 'online'`);
   const g = guest();
-  assert.equal((await book([{ serviceId: svc('The Moss'), startsAt: at(D, '18:00'), hours: 1 }], g)).status, 201);
-  const second = await book([{ serviceId: svc('The Moss'), startsAt: at(D, '19:00'), hours: 1 }], g);
+  assert.equal((await book([{ serviceId: svc('The Moss'), startsAt: at(D, '15:00'), hours: 1 }], g)).status, 201);
+  const second = await book([{ serviceId: svc('The Moss'), startsAt: at(D, '16:00'), hours: 1 }], g);
   assert.equal(second.status, 429);
   await ownerQuery(`UPDATE business_unit_setting SET value = 'false' WHERE business_unit_id = $1 AND key = 'online.enabled'`, [seed.units.STUDIO]);
   assert.equal((await pub.get(`/${slug}/studio`)).status, 404);

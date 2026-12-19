@@ -17,10 +17,11 @@ import { sweepStudioHolds } from '../services/studioOnline.js';
 
 const unitQuery = z.object({ unitId: z.uuid().optional() });
 const dayQuery = unitQuery.extend({ date: z.iso.date() });
+const rangeQuery = unitQuery.extend({ from: z.iso.date(), days: z.coerce.number().int().min(1).max(42).default(7) });
 const tokenParam = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{40,60}$/) });
 const bookingSchema = z.object({
   unitId: z.uuid().optional(),
-  items: z.array(z.object({ serviceId: z.uuid(), startsAt: z.iso.datetime({ offset: true }), hours: z.int().min(1).max(11) })).min(1).max(12),
+  items: z.array(z.object({ serviceId: z.uuid(), startsAt: z.iso.datetime({ offset: true }), hours: z.int().min(1).max(24) })).min(1).max(12),
   notes: z.string().trim().max(1000).nullish(),
   guest: z.object({
     fullName: z.string().trim().min(2).max(120),
@@ -110,6 +111,12 @@ export function studioRoutes(router, writes, h) {
         maxDaysAhead: Number(await setting(c, unit.id, 'online.max_days_ahead', 365)),
         promo: promo.until && promo.until >= today ? { until: promo.until, label: promo.label || 'Early-bird promo prices' } : null,
         package: pkg ? { minSets: pkg.min_backgrounds, discountPct: Number(pkg.discount_pct) } : null,
+        hours: (await c.query(
+          `SELECT to_char(min(h.opens), 'HH24:MI') AS opens, to_char(max(h.closes), 'HH24:MI') AS closes
+             FROM resource_hours h
+            WHERE h.resource_id IN (SELECT sr.resource_id FROM service_resource sr JOIN bookable_service s ON s.id = sr.service_id
+                                     WHERE s.business_unit_id = $1 AND s.sales_background AND s.online_bookable AND s.is_active)`,
+          [unit.id])).rows[0],
         today,
       };
     }));
@@ -136,6 +143,24 @@ export function studioRoutes(router, writes, h) {
         out[s.id] = all.map((startsAt) => ({ startsAt, free: free.has(startsAt) }));
       }
       return { date: q.date, timeZone: unit.time_zone, sets: out };
+    }));
+  });
+
+  // For a run of days (a week strip or a month): how many sessions each set still has free.
+  router.get('/:slug/studio/days', async (req, res) => {
+    const t = await resolveSlug(req);
+    const q = parse(rangeQuery, req.query);
+    res.json(await withContext(ctx(req, t), async (c) => {
+      const unit = await studioUnit(c, q.unitId);
+      const sets = await setsOf(c, unit.id);
+      const days = {};
+      for (const s of sets) {
+        const rows = (await c.query(
+          `SELECT to_char(d, 'YYYY-MM-DD') AS date, (SELECT count(*)::int FROM bk.availability($1, d::date, 1, '{}')) AS free
+             FROM generate_series($2::date, $2::date + ($3::int - 1), interval '1 day') d`, [s.options[0].serviceId, q.from, q.days])).rows;
+        for (const r of rows) (days[r.date] ??= {})[s.id] = r.free;
+      }
+      return { from: q.from, days };
     }));
   });
 

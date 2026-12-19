@@ -7,7 +7,7 @@ import { Badge, ErrorNote, PageHeader, formatDateTime } from '../components/ui.j
 import { Tabs, UnitPicker, formatMoney, formatQty, useSelectedUnit } from '../components/UnitPicker.jsx';
 import { GuestPicker } from '../components/GuestPicker.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { addDays, hmToMinutes, localTime, longDate, todayIn, zonedIso } from '../lib/time.js';
+import { addDays, hmToMinutes, localDate, localTime, longDate, todayIn, zonedIso } from '../lib/time.js';
 import { saleTotals } from '../lib/contentHouse.js';
 
 // ORÄ Content Haus: the sales point (dashboard, new sale, sales, refunds, daily report) and the
@@ -137,8 +137,13 @@ function Board({ unitId, date, onPick, selected = [], start, hours }) {
   const b = useLoad(() => api.get(`/api/content-house/${unitId}/board?date=${date}`), [unitId, date]);
   if (!b.data) return <ErrorNote error={b.error} />;
   const tz = b.data.timeZone ?? TZ;
-  const opens = Math.min(...b.data.backgrounds.flatMap((x) => x.hours.map((h) => hmToMinutes(h.opens))), 8 * 60);
-  const closes = Math.max(...b.data.backgrounds.flatMap((x) => x.hours.map((h) => hmToMinutes(h.closes))), 22 * 60);
+  // Rows run over the opening hours (8am to 6pm by default), widened for any booking outside them.
+  const hrs = b.data.backgrounds.flatMap((x) => x.hours);
+  const booked = b.data.backgrounds.flatMap((x) => x.bookings).filter((x) => localDate(x.from, tz) === date);
+  const opens = Math.min(...(hrs.length ? hrs.map((h) => hmToMinutes(h.opens)) : [8 * 60]),
+    ...booked.map((x) => Math.floor(hmToMinutes(localTime(x.from, tz)) / 60) * 60));
+  const closes = Math.max(...(hrs.length ? hrs.map((h) => hmToMinutes(h.closes)) : [18 * 60]),
+    ...booked.map((x) => (localDate(x.to, tz) === date ? Math.ceil(hmToMinutes(localTime(x.to, tz)) / 60) * 60 : 24 * 60)));
   const slots = [];
   for (let m = opens; m < closes; m += 60) slots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
   const now = Date.now();
