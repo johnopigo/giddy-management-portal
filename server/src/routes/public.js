@@ -36,6 +36,7 @@ const appointmentBooking = z.object({
 });
 const verifySchema = z.object({ reference: z.string().trim().min(6).max(100) });
 const outcomeSchema = z.object({ outcome: z.enum(['success', 'failed']) });
+const posReference = z.object({ reference: z.string().regex(/^POS-[A-Za-z0-9_-]{8,40}$/) });
 
 const ctx = (req, t) => ({ userId: t.agent_id, tenantId: t.tenant_id, correlationId: req.correlationId, ip: req.ip });
 
@@ -255,7 +256,14 @@ export function publicRoutes() {
     try { g = gateway(); } catch { return res.status(503).end(); }
     if (g.name !== 'paystack' || !g.verifySignature(req.rawBody, req.get('x-paystack-signature'))) return res.status(401).end();
     const event = req.body;
-    if (event?.event === 'charge.success' && event.data?.reference) {
+    if (event?.event === 'charge.success' && /^POS-/.test(String(event.data?.reference ?? ''))) {
+      // A card payment taken at the Content Haus desk (link / QR): applied to its sale.
+      const t = (await withContext({}, (c) => c.query('SELECT * FROM ch.resolve_payment($1)', [event.data.reference]))).rows[0];
+      if (t?.tenant_id && t.agent_id) {
+        await withContext(ctx(req, t), (c) => c.query('SELECT ch.apply_gateway_result($1, $2, $3, $4)',
+          [event.data.reference, event.data.status, event.data.amount / 100, event.data.currency]));
+      }
+    } else if (event?.event === 'charge.success' && event.data?.reference) {
       const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [event.data.reference]))).rows[0];
       if (t?.tenant_id) {
         await withContext(ctx(req, t), (c) => confirmPayment(c, t.booking_id, event.data.reference,
@@ -265,10 +273,44 @@ export function publicRoutes() {
     res.status(200).end();
   });
 
+  // ---------------- Content Haus desk payments (link / QR on the customer's phone) ----------------
+  // The page Paystack returns the customer's phone to: shows only the amount, the sale number and whether it is paid.
+  const posSummary = async (req, reference) => {
+    const t = (await withContext({}, (c) => c.query('SELECT * FROM ch.resolve_payment($1)', [reference]))).rows[0];
+    if (!t?.tenant_id || !t.agent_id) throw notFound('Payment not found.');
+    const row = (await withContext(ctx(req, t), (c) => c.query('SELECT * FROM ch.public_payment($1)', [reference]))).rows[0];
+    return { t, row };
+  };
+  const posView = (row) => ({ amount: Number(row.amount), currency: row.currency, status: row.status, saleNumber: row.sale_number, unitName: row.unit_name });
+
+  router.get('/pos-payments/:reference', async (req, res) => {
+    const { reference } = parse(posReference, req.params);
+    const { row } = await posSummary(req, reference);
+    res.json(posView(row));
+  });
+
+  router.post('/pos-payments/:reference/verify', writes, async (req, res) => {
+    const { reference } = parse(posReference, req.params);
+    const { t, row } = await posSummary(req, reference);
+    if (row.status === 'pending') {
+      const result = await gateway().verify(reference, { gateway_data: row.gateway_data, amount_due: row.amount, currency: row.currency });
+      if (!['pending', 'unknown', 'ongoing'].includes(result.status)) {
+        await withContext(ctx(req, t), (c) => c.query('SELECT ch.apply_gateway_result($1, $2, $3, $4)',
+          [reference, result.status, result.amount ?? 0, result.currency ?? 'NGN']));
+      }
+    }
+    res.json(posView((await posSummary(req, reference)).row));
+  });
+
   // The test gateway's "payment page" (development only).
   router.get('/test-payments/:reference', async (req, res) => {
     const { reference } = parse(verifySchema, req.params);
     if (gatewayName() !== 'test') throw notFound();
+    if (reference.startsWith('POS-')) {
+      const { row } = await posSummary(req, reference);
+      return res.json({ amount_due: row.amount, currency: row.currency, payment_status: row.status, unit_name: row.unit_name,
+        booking_ref: row.sale_number, return_url: `/book/pos-paid/${reference}` });
+    }
     const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [reference]))).rows[0];
     if (!t?.tenant_id) throw notFound('Payment not found.');
     const row = await withContext(ctx(req, t), async (c) => (await c.query(
@@ -281,6 +323,11 @@ export function publicRoutes() {
     const { reference } = parse(verifySchema, req.params);
     const { outcome } = parse(outcomeSchema, req.body);
     if (gatewayName() !== 'test') throw notFound();
+    if (reference.startsWith('POS-')) {
+      const { t } = await posSummary(req, reference);
+      await withContext(ctx(req, t), (c) => c.query('SELECT ch.set_test_outcome($1, $2)', [reference, outcome]));
+      return res.status(204).end();
+    }
     const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [reference]))).rows[0];
     if (!t?.tenant_id) throw notFound('Payment not found.');
     await withContext(ctx(req, t), async (c) => {

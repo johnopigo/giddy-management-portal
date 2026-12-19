@@ -49,6 +49,8 @@ try {
   const users = people.map((p) => ({ ...p, password: oneTimePassword(), mustChangePassword: true }));
   await client.query('BEGIN');
   const result = await bootstrapTenant(client, { tenantName: args.name.trim(), users });
+  // The Content Haus starter pricelist (editable placeholder prices; VAT and service charge 0).
+  await client.query(`SELECT ch.seed_pricelist(id) FROM business_unit WHERE tenant_id = $1 AND unit_type = 'content_studio'`, [result.tenantId]);
   await client.query('COMMIT');
   const slug = (await client.query('SELECT public_slug FROM tenant WHERE id = $1', [result.tenantId])).rows[0].public_slug;
   console.log(`Created "${args.name.trim()}". Public booking page: ${config.publicUrl}/book/${slug} (each unit is off until enabled).`);

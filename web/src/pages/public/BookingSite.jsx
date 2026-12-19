@@ -20,6 +20,7 @@ function BookingRoutes() {
   return useRoutes([
     { path: 'manage/:token', element: <Manage /> },
     { path: 'pay/:reference', element: <TestPayment /> },
+    { path: 'pos-paid/:reference', element: <PosPaid /> },
     { path: ':slug', element: <Home /> },
     { path: ':slug/stay', element: <Stay /> },
     { path: ':slug/u/:unitId', element: <Appointment /> },
@@ -361,6 +362,27 @@ function TestPayment() {
           <button className="secondary" onClick={() => decide('failed')}>Decline (test)</button>
         </div>
         <ErrorNote error={error} />
+      </section>
+    </>
+  );
+}
+
+// Where Paystack sends a Content Haus customer's phone after paying a sale's QR code or link.
+function PosPaid() {
+  const { reference } = useParams();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    api.post(`/api/public/pos-payments/${encodeURIComponent(reference)}/verify`).then(setData, setError);
+  }, [reference]);
+  if (!data) return <><Brand /><ErrorNote error={error} />{!error && <p className="muted">Checking your payment…</p>}</>;
+  return (
+    <>
+      <Brand name={data.unitName} />
+      <section className="card test-pay">
+        {data.status === 'paid' && <><h1>Payment received</h1><p className="success">{formatMoney(data.amount)} for {data.saleNumber}. Thank you. You can close this page; the desk has your receipt.</p></>}
+        {data.status === 'pending' && <><h1>Payment not confirmed yet</h1><p className="muted">If you paid, the desk will see it in a moment. Reference {reference}.</p></>}
+        {!['paid', 'pending'].includes(data.status) && <><h1>Payment did not go through</h1><p className="muted">Nothing was taken for {data.saleNumber}. Please ask the desk for a new code.</p></>}
       </section>
     </>
   );

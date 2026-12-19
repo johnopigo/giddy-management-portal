@@ -30,6 +30,7 @@ import { partnershipRoutes } from './routes/partnership.js';
 import { publicRoutes } from './routes/public.js';
 import { reportRoutes } from './routes/reports.js';
 import { messageRoutes } from './routes/messages.js';
+import { contentHouseRoutes } from './routes/contentHouse.js';
 import { fileRoutes } from './lib/fileStore.js';
 import path from 'node:path';
 import { getAppPool } from './db/pool.js';
@@ -88,6 +89,7 @@ export function createApp() {
   authed.use('/partnership', partnershipRoutes());
   authed.use('/reports', reportRoutes());
   authed.use('/messages', messageRoutes());
+  authed.use('/content-house', contentHouseRoutes());
   app.use('/api', authed);
 
   app.use('/api', notFoundHandler);

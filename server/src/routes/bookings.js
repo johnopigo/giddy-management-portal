@@ -108,6 +108,7 @@ const parsePreferred = (raw) => {
 const APPT_SUMMARY = `
   SELECT a.id, a.booking_ref, a.status, a.source, a.starts_at, a.ends_at, a.slots, a.price, a.notes,
          a.service_id, s.name AS service_name, s.mode, a.customer_id, c.full_name AS guest_name, c.phone AS guest_phone,
+         a.sale_id, (SELECT ss.sale_number FROM studio_sale ss WHERE ss.id = a.sale_id) AS sale_number,
          (SELECT jsonb_agg(jsonb_build_object('resourceId', r.id, 'name', r.name, 'role', ar.role, 'kind', r.kind) ORDER BY ar.role)
             FROM appointment_resource ar JOIN bookable_resource r ON r.id = ar.resource_id
            WHERE ar.appointment_id = a.id AND (ar.is_active OR a.status IN ('cancelled', 'no_show'))) AS resources,
