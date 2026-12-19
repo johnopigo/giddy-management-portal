@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNote, PageHeader } from '../components/ui.jsx';
+import { PasswordInput } from '../components/PasswordInput.jsx';
 
 export function ChangePasswordPage({ forced = false }) {
   const { refresh, signOut } = useSession();
@@ -27,9 +28,9 @@ export function ChangePasswordPage({ forced = false }) {
   const body = (
     <form className="card narrow" onSubmit={submit}>
       {forced && <p>Please choose your own password before continuing. It must be at least 10 characters and include letters and numbers.</p>}
-      <label>Current password<input type="password" autoComplete="current-password" value={form.currentPassword} onChange={set('currentPassword')} required /></label>
-      <label>New password<input type="password" autoComplete="new-password" value={form.newPassword} onChange={set('newPassword')} required /></label>
-      <label>Confirm new password<input type="password" autoComplete="new-password" value={form.confirm} onChange={set('confirm')} required /></label>
+      <label>{forced ? 'Temporary password' : 'Current password'}<PasswordInput autoComplete="current-password" value={form.currentPassword} onChange={set('currentPassword')} required /></label>
+      <label>New password<PasswordInput autoComplete="new-password" value={form.newPassword} onChange={set('newPassword')} required /></label>
+      <label>Confirm new password<PasswordInput autoComplete="new-password" value={form.confirm} onChange={set('confirm')} required /></label>
       <ErrorNote error={error} />
       {done && <div className="success">Password changed. Your other sessions have been signed out.</div>}
       <div className="row">

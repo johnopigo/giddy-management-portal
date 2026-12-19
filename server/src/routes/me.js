@@ -22,14 +22,17 @@ export function meRoutes() {
            FROM user_role_assignment a
            JOIN role r ON r.id = a.role_id
            LEFT JOIN business_unit bu ON bu.id = a.business_unit_id
+           LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = a.business_unit_id
           WHERE a.user_id = sec.current_user_id() AND a.status IN ('active', 'pending_approval')
+            AND (a.business_unit_id IS NULL OR coalesce(pv.visible, bu.unit_type = 'content_studio'))
           ORDER BY r.name`,
       )).rows;
       const scope = (await c.query(
         `SELECT s.business_unit_id, bu.code, bu.name, bu.unit_type, bu.management_model,
                 jsonb_object_agg(s.data_class, s.access_level) AS access
            FROM user_access_scope s JOIN business_unit bu ON bu.id = s.business_unit_id
-          WHERE s.user_id = sec.current_user_id()
+           LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
+          WHERE s.user_id = sec.current_user_id() AND coalesce(pv.visible, bu.unit_type = 'content_studio')
           GROUP BY s.business_unit_id, bu.code, bu.name, bu.unit_type, bu.management_model
           ORDER BY bu.name`,
       )).rows;

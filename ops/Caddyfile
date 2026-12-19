@@ -1,6 +1,11 @@
-# Caddy obtains and renews the HTTPS certificate for $DOMAIN automatically.
+# Caddy obtains and renews the HTTPS certificates for $DOMAIN (and www.$DOMAIN) automatically.
 {$DOMAIN} {
 	encode zstd gzip
 	reverse_proxy app:4000
 	header -Server
+}
+
+# www.<domain> sends visitors to the main address.
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
 }

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { BookingSite } from './pages/public/BookingSite.jsx';
 import { SessionProvider, useSession } from './session.jsx';
 import { Layout } from './components/Layout.jsx';
+import { InstallPrompt } from './components/InstallPrompt.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
@@ -27,6 +28,9 @@ import { AppointmentsPage } from './pages/AppointmentsPage.jsx';
 import { AppointmentPage } from './pages/AppointmentPage.jsx';
 import { PartnershipPage } from './pages/PartnershipPage.jsx';
 import { ReportsPage } from './pages/ReportsPage.jsx';
+import { MessagesPage } from './pages/MessagesPage.jsx';
+import { ContentHousePage } from './pages/ContentHousePage.jsx';
+import { ContentHouseSalePage } from './pages/ContentHouseSalePage.jsx';
 
 function Gate() {
   const { me, loadError, refresh } = useSession();
@@ -34,8 +38,8 @@ function Gate() {
     return (
       <div className="auth-screen">
         <div className="card auth-card">
-          <h2>Can't reach the server</h2>
-          <p className="muted">{loadError.message}</p>
+          <h2>{navigator.onLine === false ? "You're offline" : "Can't reach the server"}</h2>
+          <p className="muted">{navigator.onLine === false ? 'Check your internet connection, then try again.' : loadError.message}</p>
           <button className="primary" onClick={refresh}>Try again</button>
         </div>
       </div>
@@ -69,8 +73,12 @@ function Gate() {
         <Route path="/front-desk/:unitId/reservations/:id" element={<ReservationPage />} />
         <Route path="/appointments" element={<AppointmentsPage />} />
         <Route path="/appointments/:unitId/:id" element={<AppointmentPage />} />
+        <Route path="/content-house" element={<ContentHousePage />} />
+        <Route path="/content-house/:unitId/sales/:id" element={<ContentHouseSalePage />} />
         <Route path="/partnership" element={<PartnershipPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/messages" element={<MessagesPage />} />
+        <Route path="/messages/:id" element={<MessagesPage />} />
         <Route path="/account/password" element={<ChangePasswordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -81,9 +89,9 @@ function Gate() {
 export function App() {
   return (
     <Routes>
-      {/* The public booking site needs no login and never loads the staff session. */}
+      {/* The public booking site needs no login and never loads the staff session (nor offers to install the staff app). */}
       <Route path="/book/*" element={<BookingSite />} />
-      <Route path="*" element={<SessionProvider><Gate /></SessionProvider>} />
+      <Route path="*" element={<SessionProvider><Gate /><InstallPrompt /></SessionProvider>} />
     </Routes>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useRoutes, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../lib/useLoad.js';
 import { ErrorNote } from '../../components/ui.jsx';
@@ -10,23 +10,30 @@ import { addDays, formatDuration, localTime, longDate, todayIn } from '../../lib
 // pay the deposit, and come back to their booking through the private link they are given.
 
 const TZ = 'Africa/Lagos';
+/** "service charge and VAT", "VAT", … or '' when the unit charges neither. */
+const chargesText = (servicePct, vatPct) => [Number(servicePct) > 0 && 'service charge', Number(vatPct) > 0 && 'VAT'].filter(Boolean).join(' and ');
 const UNIT_COPY = {
   apartments: ['Stay with us', 'Serviced apartments by the night.'],
   spa: ['Spa treatments', 'Massages, facials and more.'],
   content_studio: ['Studio hire', 'Podcast and video booths by the hour.'],
 };
 
+function BookingRoutes() {
+  return useRoutes([
+    { path: 'manage/:token', element: <Manage /> },
+    { path: 'pay/:reference', element: <TestPayment /> },
+    { path: 'pos-paid/:reference', element: <PosPaid /> },
+    { path: ':slug', element: <Home /> },
+    { path: ':slug/stay', element: <Stay /> },
+    { path: ':slug/u/:unitId', element: <Appointment /> },
+    { path: '*', element: <div className="card"><h1>Booking</h1><p className="muted">Use the booking link you were given.</p></div> },
+  ]);
+}
+
 export function BookingSite() {
   return (
     <div className="public-shell">
-      <Routes>
-        <Route path="manage/:token" element={<Manage />} />
-        <Route path="pay/:reference" element={<TestPayment />} />
-        <Route path=":slug" element={<Home />} />
-        <Route path=":slug/stay" element={<Stay />} />
-        <Route path=":slug/u/:unitId" element={<Appointment />} />
-        <Route path="*" element={<div className="card"><h1>Booking</h1><p className="muted">Use the booking link you were given.</p></div>} />
-      </Routes>
+      <BookingRoutes />
       <footer className="public-foot muted small">Payments are processed securely by Paystack. Your card details never reach us.</footer>
     </div>
   );
@@ -36,8 +43,8 @@ function Brand({ name, slug }) {
   return (
     <header className="public-head">
       <Link to={slug ? `/book/${slug}` : '#'} className="brand">
-        <span className="brand-mark">G</span>
-        <span><span className="brand-name">{name ?? 'Giddy'}</span><span className="brand-tenant">Book online</span></span>
+        <img className="brand-logo public-logo" src="/ora-logo.png" alt="ORÄ" />
+        <span><span className="brand-name">{name ?? 'ORA Lifestyle and Hospitality Ltd.'}</span><span className="brand-tenant">Book online</span></span>
       </Link>
     </header>
   );
@@ -111,6 +118,8 @@ function Stay() {
   const [error, setError] = useState(null);
   const finish = useFinish();
   const valid = checkOut > checkIn;
+  const stayUnit = site.data?.units.find((u) => u.id === unitId);
+  const stayCharges = chargesText(stayUnit?.service_pct, stayUnit?.vat_pct);
   const rooms = useLoad(() => (unitId && valid ? api.get(`/api/public/${slug}/rooms?unitId=${unitId}&checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}`) : Promise.resolve([])),
     [slug, unitId, checkIn, checkOut, adults]);
 
@@ -147,7 +156,7 @@ function Stay() {
             <h2>{r.name}</h2>
             {r.description && <p className="small">{r.description}</p>}
             <p className="muted small">Sleeps {r.max_adults}{r.amenities?.length ? ` · ${r.amenities.join(' · ')}` : ''}</p>
-            <p><strong>{formatMoney(r.stay_total)}</strong> <span className="muted small">for {r.nights} night{r.nights > 1 ? 's' : ''}, with service charge and VAT</span></p>
+            <p><strong>{formatMoney(r.stay_total)}</strong> <span className="muted small">for {r.nights} night{r.nights > 1 ? 's' : ''}{stayCharges ? `, with ${stayCharges}` : ''}</span></p>
             {Number(r.deposit) > 0 && <p className="small">Pay {Number(r.deposit) === Number(r.stay_total) ? 'in full' : formatMoney(r.deposit)} now to confirm</p>}
           </button>
         ))}
@@ -174,6 +183,7 @@ function Appointment() {
   const data = useLoad(() => api.get(`/api/public/${slug}/units/${unitId}/services`), [slug, unitId]);
   const [serviceId, setServiceId] = useState(null);
   const tz = data.data?.unit.timeZone ?? TZ;
+  const charges = chargesText(data.data?.unit.servicePct, data.data?.unit.vatPct);
   const [date, setDate] = useState(todayIn(TZ));
   const [slots, setSlots] = useState(1);
   const [time, setTime] = useState(null);
@@ -219,7 +229,7 @@ function Appointment() {
             <h2>{s.name}</h2>
             {s.description && <p className="small">{s.description}</p>}
             <p className="muted small">{s.mode === 'slot' ? `${formatDuration(s.duration_min)} slots, ${s.min_slots}–${s.max_slots}` : formatDuration(s.duration_min)}</p>
-            <p><strong>{formatMoney(s.price)}</strong>{s.mode === 'slot' && <span className="muted small"> per slot</span>}<span className="muted small"> + service charge and VAT</span></p>
+            <p><strong>{formatMoney(s.price)}</strong>{s.mode === 'slot' && <span className="muted small"> per slot</span>}{charges && <span className="muted small"> + {charges}</span>}</p>
           </button>
         ))}
       </div>
@@ -249,7 +259,7 @@ function Appointment() {
       {service && time && (
         <form className="card form-grid" onSubmit={submit}>
           <h2 className="full">{service.name} · {longDate(date)}, {localTime(time.starts_at, tz)}–{localTime(time.ends_at, tz)}</h2>
-          <p className="full">{formatMoney(price)} + service charge and VAT{deposit > 0 ? `. A deposit of ${formatMoney(deposit)} secures your booking; the rest is paid on the day.` : ', paid on the day.'}</p>
+          <p className="full">{formatMoney(price)}{charges ? ` + ${charges}` : ''}{deposit > 0 ? `. A deposit of ${formatMoney(deposit)} secures your booking; the rest is paid on the day.` : ', paid on the day.'}</p>
           <GuestFields guest={guest} setGuest={setGuest} />
           <label className="full">Anything we should know?<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={unit.unitType === 'spa' ? 'Preferences, occasion…' : 'What you are recording, equipment needed…'} /></label>
           <div className="full">
@@ -357,6 +367,27 @@ function TestPayment() {
           <button className="secondary" onClick={() => decide('failed')}>Decline (test)</button>
         </div>
         <ErrorNote error={error} />
+      </section>
+    </>
+  );
+}
+
+// Where Paystack sends a Content Haus customer's phone after paying a sale's QR code or link.
+function PosPaid() {
+  const { reference } = useParams();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    api.post(`/api/public/pos-payments/${encodeURIComponent(reference)}/verify`).then(setData, setError);
+  }, [reference]);
+  if (!data) return <><Brand /><ErrorNote error={error} />{!error && <p className="muted">Checking your payment…</p>}</>;
+  return (
+    <>
+      <Brand name={data.unitName} />
+      <section className="card test-pay">
+        {data.status === 'paid' && <><h1>Payment received</h1><p className="success">{formatMoney(data.amount)} for {data.saleNumber}. Thank you. You can close this page; the desk has your receipt.</p></>}
+        {data.status === 'pending' && <><h1>Payment not confirmed yet</h1><p className="muted">If you paid, the desk will see it in a moment. Reference {reference}.</p></>}
+        {!['paid', 'pending'].includes(data.status) && <><h1>Payment did not go through</h1><p className="muted">Nothing was taken for {data.saleNumber}. Please ask the desk for a new code.</p></>}
       </section>
     </>
   );

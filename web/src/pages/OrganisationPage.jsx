@@ -6,18 +6,42 @@ import { Badge, ErrorNote, PageHeader, formatDateTime } from '../components/ui.j
 import { UNIT_TYPE_LABELS, unitAccess } from '../lib/permissions.js';
 
 export function OrganisationPage() {
-  const { me } = useSession();
-  const org = useLoad(() => api.get('/api/org'));
+  const { me, refresh } = useSession();
+  const isOwner = me.assignments.some((a) => a.role_code === 'SYSTEM_OWNER' && a.status === 'active');
+  const org = useLoad(() => api.get(isOwner ? '/api/org?includeHidden=1' : '/api/org'), [isOwner]);
   const [selected, setSelected] = useState(null);
+  const [visibilityError, setVisibilityError] = useState(null);
+  const [savingId, setSavingId] = useState(null);
 
   if (org.error) return <ErrorNote error={org.error} />;
   if (!org.data) return <p className="muted">Loading…</p>;
   const { businessUnits, branches, departments } = org.data;
   const branchName = (id) => branches.find((b) => b.id === id)?.name ?? '';
+  const changeVisibility = async (unit, visible) => {
+    setSavingId(unit.id);
+    setVisibilityError(null);
+    try {
+      await api.put(`/api/org/business-units/${unit.id}/visibility`, { visible });
+      await Promise.all([org.reload(), refresh()]);
+    } catch (err) { setVisibilityError(err); }
+    finally { setSavingId(null); }
+  };
 
   return (
     <>
       <PageHeader title="Organisation" subtitle="Business units, departments and unit settings." />
+      {isOwner && <section className="card" style={{ marginBottom: 20 }}>
+        <h2>Business unit visibility</h2>
+        <p className="muted small">Switch units on as they begin trading. Hidden units are excluded from the operational portal, reports and new public bookings. Their records, permissions and settings are preserved.</p>
+        <ErrorNote error={visibilityError} />
+        {businessUnits.map((unit) => <div key={unit.id} className="row spread" style={{ padding: '10px 0', borderBottom: '1px solid var(--border, #e5e7eb)' }}>
+          <span><strong>{unit.name}</strong><span className="muted small" style={{ display: 'block' }}>{unit.portal_visible ? 'Visible in portal' : 'Hidden until launch'}</span></span>
+          <label className="row" style={{ gap: 8 }}>
+            <input type="checkbox" checked={unit.portal_visible} disabled={savingId !== null} onChange={(e) => changeVisibility(unit, e.target.checked)} aria-label={`Show ${unit.name} in portal`} />
+            {unit.portal_visible ? 'On' : 'Off'}
+          </label>
+        </div>)}
+      </section>}
       {me.user.public_slug && (
         <div className="card">
           <strong>Online booking page:</strong>{' '}
@@ -32,7 +56,7 @@ export function OrganisationPage() {
         </div>
       )}
       <div className="grid-2">
-        {businessUnits.map((bu) => (
+        {businessUnits.filter((bu) => bu.portal_visible).map((bu) => (
           <section key={bu.id} className={`card unit-card ${selected === bu.id ? 'selected' : ''}`}>
             <div className="row spread">
               <div>

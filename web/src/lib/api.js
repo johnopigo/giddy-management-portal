@@ -11,7 +11,7 @@ async function request(method, url, body) {
     method,
     credentials: 'same-origin',
     headers: {
-      'x-requested-with': 'giddy',
+      'x-requested-with': 'ora',
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,

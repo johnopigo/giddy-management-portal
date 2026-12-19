@@ -24,7 +24,7 @@ test('state-changing requests without the CSRF header are rejected', async () =>
 
 test('after 5 failures sign-in pauses for that email from that address only, account or not', async () => {
   const attempt = (email, password, ip = '203.0.113.7') => request(app).post('/api/auth/login')
-    .set('x-requested-with', 'giddy').set('x-forwarded-for', ip).send({ email, password });
+    .set('x-requested-with', 'ora').set('x-forwarded-for', ip).send({ email, password });
   for (let i = 0; i < 5; i++) assert.equal((await attempt('it@test.local', 'wrong-password-1')).status, 401);
   assert.equal((await attempt('it@test.local', PASSWORD)).status, 429, 'even the right password waits from that address');
   assert.equal((await attempt('it@test.local', PASSWORD, '198.51.100.9')).status, 204, 'the real user elsewhere is not locked out');
@@ -37,14 +37,14 @@ test('after 5 failures sign-in pauses for that email from that address only, acc
 
 test('unknown email gets the same 401 as a wrong password', async () => {
   const res = await request(app).post('/api/auth/login')
-    .set('x-requested-with', 'giddy').send({ email: 'nobody@test.local', password: 'whatever123' });
+    .set('x-requested-with', 'ora').send({ email: 'nobody@test.local', password: 'whatever123' });
   assert.equal(res.status, 401);
-  assert.equal(res.body.error, 'Email or password is incorrect.');
+  assert.equal(res.body.error, 'Email, username or password is incorrect.');
 });
 
 test('logout ends the session', async () => {
   const agent = request.agent(app);
-  await agent.post('/api/auth/login').set('x-requested-with', 'giddy').send({ email: 'owner@test.local', password: PASSWORD });
+  await agent.post('/api/auth/login').set('x-requested-with', 'ora').send({ email: 'owner@test.local', password: PASSWORD });
   const api = wrap(agent);
   assert.equal((await api.post('/api/auth/logout')).status, 204);
   assert.equal((await api.get('/api/me')).status, 401);

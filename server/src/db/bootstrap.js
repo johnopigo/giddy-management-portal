@@ -36,12 +36,15 @@ export async function bootstrapTenant(c, { tenantName, users }) {
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       [tenant.id, u.entity, u.code, u.name, u.type, u.model]);
     units[u.code] = bu.id;
+    // Every unit starts visible in the portal; the Owner can hide one until it launches (Organisation page).
+    await c.query('INSERT INTO portal_unit_visibility (business_unit_id, tenant_id, visible) VALUES ($1, $2, true)', [bu.id, tenant.id]);
     for (const [name, kind] of u.departments) {
       await c.query(
         `INSERT INTO department (tenant_id, business_unit_id, branch_id, name, kind) VALUES ($1, $2, $3, $4, $5)`,
         [tenant.id, bu.id, branch.id, name, kind]);
     }
-    for (const [key, value] of [['tax.vat_pct', 7.5], ['charges.service_pct', 10]]) {
+    // ORA is not VAT-registered and charges no service charge (Johnson, Dec 2026); both stay unit settings.
+    for (const [key, value] of [['tax.vat_pct', 0], ['charges.service_pct', 0]]) {
       await c.query(
         `INSERT INTO business_unit_setting (tenant_id, business_unit_id, key, value) VALUES ($1, $2, $3, $4)`,
         [tenant.id, bu.id, key, JSON.stringify(value)]);

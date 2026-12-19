@@ -36,6 +36,7 @@ const appointmentBooking = z.object({
 });
 const verifySchema = z.object({ reference: z.string().trim().min(6).max(100) });
 const outcomeSchema = z.object({ outcome: z.enum(['success', 'failed']) });
+const posReference = z.object({ reference: z.string().regex(/^POS-[A-Za-z0-9_-]{8,40}$/) });
 
 const ctx = (req, t) => ({ userId: t.agent_id, tenantId: t.tenant_id, correlationId: req.correlationId, ip: req.ip });
 
@@ -57,6 +58,7 @@ async function resolveToken(req) {
 const enabled = (c, unitId) => c.query(
   `SELECT bu.id, bu.name, bu.unit_type, bu.time_zone FROM business_unit bu
     WHERE bu.id = $1 AND bu.tenant_id = sec.current_tenant_id() AND bu.is_active
+      AND EXISTS (SELECT 1 FROM portal_unit_visibility pv WHERE pv.business_unit_id = bu.id AND pv.visible)
       AND (SELECT value FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'online.enabled') = 'true'::jsonb`,
   [unitId]).then((r) => {
   if (!r.rows[0]) throw notFound('Online booking is not available for this.');
@@ -131,6 +133,14 @@ async function recordBooking(c, req, { unitId, reservationId, appointmentId, cus
  * gateway is reused, so a guest who clicks "Pay" twice still has one payment to make; every
  * reference ever started stays linked to the booking, so whichever one is paid is applied.
  */
+/** Where Paystack sends the guest back: PUBLIC_URL when set, else the https origin the guest booked from. */
+function publicBase(req) {
+  if (config.publicUrl) return config.publicUrl;
+  const origin = String(req.headers?.origin ?? '');
+  if (/^https:\/\/[a-z0-9.-]+$/i.test(origin)) return origin;
+  throw new Error('PUBLIC_URL is not set and the request has no https origin.');
+}
+
 async function startPayment(req, t, bookingId, token) {
   const name = gatewayName();
   const b = await withContext(ctx(req, t), async (c) => {
@@ -152,7 +162,7 @@ async function startPayment(req, t, bookingId, token) {
   });
   if (b.url) return b.url;
   const { url } = await gateway().initialize({
-    email: b.guest_email, amount: Number(b.amount_due), reference: b.reference, callbackUrl: `${config.publicUrl}/book/manage/${token}`,
+    email: b.guest_email, amount: Number(b.amount_due), reference: b.reference, callbackUrl: `${publicBase(req)}/book/manage/${token}`,
     metadata: { booking_id: bookingId },
   });
   await withContext(ctx(req, t), (c) => c.query('UPDATE online_payment_attempt SET payment_url = $2 WHERE reference = $1', [b.reference, url]));
@@ -246,7 +256,14 @@ export function publicRoutes() {
     try { g = gateway(); } catch { return res.status(503).end(); }
     if (g.name !== 'paystack' || !g.verifySignature(req.rawBody, req.get('x-paystack-signature'))) return res.status(401).end();
     const event = req.body;
-    if (event?.event === 'charge.success' && event.data?.reference) {
+    if (event?.event === 'charge.success' && /^POS-/.test(String(event.data?.reference ?? ''))) {
+      // A card payment taken at the Content Haus desk (link / QR): applied to its sale.
+      const t = (await withContext({}, (c) => c.query('SELECT * FROM ch.resolve_payment($1)', [event.data.reference]))).rows[0];
+      if (t?.tenant_id && t.agent_id) {
+        await withContext(ctx(req, t), (c) => c.query('SELECT ch.apply_gateway_result($1, $2, $3, $4)',
+          [event.data.reference, event.data.status, event.data.amount / 100, event.data.currency]));
+      }
+    } else if (event?.event === 'charge.success' && event.data?.reference) {
       const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [event.data.reference]))).rows[0];
       if (t?.tenant_id) {
         await withContext(ctx(req, t), (c) => confirmPayment(c, t.booking_id, event.data.reference,
@@ -256,10 +273,44 @@ export function publicRoutes() {
     res.status(200).end();
   });
 
+  // ---------------- Content Haus desk payments (link / QR on the customer's phone) ----------------
+  // The page Paystack returns the customer's phone to: shows only the amount, the sale number and whether it is paid.
+  const posSummary = async (req, reference) => {
+    const t = (await withContext({}, (c) => c.query('SELECT * FROM ch.resolve_payment($1)', [reference]))).rows[0];
+    if (!t?.tenant_id || !t.agent_id) throw notFound('Payment not found.');
+    const row = (await withContext(ctx(req, t), (c) => c.query('SELECT * FROM ch.public_payment($1)', [reference]))).rows[0];
+    return { t, row };
+  };
+  const posView = (row) => ({ amount: Number(row.amount), currency: row.currency, status: row.status, saleNumber: row.sale_number, unitName: row.unit_name });
+
+  router.get('/pos-payments/:reference', async (req, res) => {
+    const { reference } = parse(posReference, req.params);
+    const { row } = await posSummary(req, reference);
+    res.json(posView(row));
+  });
+
+  router.post('/pos-payments/:reference/verify', writes, async (req, res) => {
+    const { reference } = parse(posReference, req.params);
+    const { t, row } = await posSummary(req, reference);
+    if (row.status === 'pending') {
+      const result = await gateway().verify(reference, { gateway_data: row.gateway_data, amount_due: row.amount, currency: row.currency });
+      if (!['pending', 'unknown', 'ongoing'].includes(result.status)) {
+        await withContext(ctx(req, t), (c) => c.query('SELECT ch.apply_gateway_result($1, $2, $3, $4)',
+          [reference, result.status, result.amount ?? 0, result.currency ?? 'NGN']));
+      }
+    }
+    res.json(posView((await posSummary(req, reference)).row));
+  });
+
   // The test gateway's "payment page" (development only).
   router.get('/test-payments/:reference', async (req, res) => {
     const { reference } = parse(verifySchema, req.params);
     if (gatewayName() !== 'test') throw notFound();
+    if (reference.startsWith('POS-')) {
+      const { row } = await posSummary(req, reference);
+      return res.json({ amount_due: row.amount, currency: row.currency, payment_status: row.status, unit_name: row.unit_name,
+        booking_ref: row.sale_number, return_url: `/book/pos-paid/${reference}` });
+    }
     const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [reference]))).rows[0];
     if (!t?.tenant_id) throw notFound('Payment not found.');
     const row = await withContext(ctx(req, t), async (c) => (await c.query(
@@ -272,6 +323,11 @@ export function publicRoutes() {
     const { reference } = parse(verifySchema, req.params);
     const { outcome } = parse(outcomeSchema, req.body);
     if (gatewayName() !== 'test') throw notFound();
+    if (reference.startsWith('POS-')) {
+      const { t } = await posSummary(req, reference);
+      await withContext(ctx(req, t), (c) => c.query('SELECT ch.set_test_outcome($1, $2)', [reference, outcome]));
+      return res.status(204).end();
+    }
     const t = (await withContext({}, (c) => c.query('SELECT * FROM web.resolve_booking(NULL, $1)', [reference]))).rows[0];
     if (!t?.tenant_id) throw notFound('Payment not found.');
     await withContext(ctx(req, t), async (c) => {
@@ -372,8 +428,12 @@ export function publicRoutes() {
   router.get('/:slug', async (req, res) => {
     const t = await resolveSlug(req);
     const units = await withContext(ctx(req, t), async (c) => (await c.query(
-      `SELECT bu.id, bu.code, bu.name, bu.unit_type FROM business_unit bu
+      `SELECT bu.id, bu.code, bu.name, bu.unit_type,
+              (SELECT coalesce((value #>> '{}')::numeric, 0) FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'tax.vat_pct') AS vat_pct,
+              (SELECT coalesce((value #>> '{}')::numeric, 0) FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'charges.service_pct') AS service_pct
+         FROM business_unit bu
         WHERE bu.tenant_id = sec.current_tenant_id() AND bu.is_active
+          AND EXISTS (SELECT 1 FROM portal_unit_visibility pv WHERE pv.business_unit_id = bu.id AND pv.visible)
           AND (SELECT value FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'online.enabled') = 'true'::jsonb
         ORDER BY CASE bu.unit_type WHEN 'apartments' THEN 1 WHEN 'spa' THEN 2 ELSE 3 END`)).rows);
     res.json({ name: t.tenant_name, gateway: gatewayName(), units });
@@ -442,7 +502,12 @@ export function publicRoutes() {
         `SELECT s.id, s.name, s.description, s.mode, s.duration_min, s.min_slots, s.max_slots, s.price, s.deposit_pct
            FROM bookable_service s WHERE s.business_unit_id = $1 AND s.is_active AND s.online_bookable
             AND EXISTS (SELECT 1 FROM service_resource sr WHERE sr.service_id = s.id) ORDER BY s.name`, [unit.id])).rows;
-      return { unit: { id: unit.id, name: unit.name, unitType: unit.unit_type, timeZone: unit.time_zone }, services };
+      const rates = (await c.query(
+        `SELECT key, value #>> '{}' AS v FROM business_unit_setting WHERE business_unit_id = $1 AND key IN ('tax.vat_pct', 'charges.service_pct')`,
+        [unit.id])).rows;
+      const pct = (k) => Number(rates.find((r) => r.key === k)?.v ?? 0);
+      return { unit: { id: unit.id, name: unit.name, unitType: unit.unit_type, timeZone: unit.time_zone,
+        vatPct: pct('tax.vat_pct'), servicePct: pct('charges.service_pct') }, services };
     }));
   });
 

@@ -46,6 +46,10 @@ export async function resetDatabase() {
         { key: 'partner', email: 'partner@test.local', fullName: 'Spa Partner', role: 'BU_PARTNER', unit: 'SPA', password: PASSWORD, mustChangePassword: false },
       ],
     });
+    // The tests exercise the VAT and service-charge arithmetic, so give every unit non-zero rates
+    // (production defaults are 0: ORA is not VAT-registered).
+    await c.query(`UPDATE business_unit_setting SET value = CASE key WHEN 'tax.vat_pct' THEN '7.5'::jsonb ELSE '10'::jsonb END
+                    WHERE tenant_id = $1 AND key IN ('tax.vat_pct', 'charges.service_pct')`, [seeded.tenantId]);
     await c.query('COMMIT');
     return seeded;
   } finally {
@@ -58,13 +62,13 @@ export const app = createApp();
 /** A supertest agent that keeps the session cookie and sends the CSRF header. */
 export async function signIn(email, password = PASSWORD) {
   const agent = request.agent(app);
-  const res = await agent.post('/api/auth/login').set('x-requested-with', 'giddy').send({ email, password });
+  const res = await agent.post('/api/auth/login').set('x-requested-with', 'ora').send({ email, password });
   if (res.status !== 204) throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   return wrap(agent);
 }
 
 export function wrap(agent) {
-  const h = (req) => req.set('x-requested-with', 'giddy');
+  const h = (req) => req.set('x-requested-with', 'ora');
   return {
     get: (url) => agent.get(url),
     post: (url, body) => h(agent.post(url)).send(body ?? {}),

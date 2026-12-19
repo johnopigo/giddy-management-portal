@@ -1,6 +1,6 @@
-# Giddy Management Portal
+# ORA Lifestyle and Hospitality Ltd. management portal
 
-One web platform for the four businesses at Giddy Luxury Apartments:
+One web platform for the four businesses of ORA Lifestyle and Hospitality Ltd. (formerly Giddy Luxury Apartments):
 
 | Business unit | Managed by | Booking model |
 |---|---|---|
@@ -20,11 +20,15 @@ the application code has a bug. See [docs/architecture.md](docs/architecture.md)
 
 - **web/** — React 19 + Vite (JavaScript)
 - **server/** — Node.js 22 + Express 5 (JavaScript, ES modules)
-- **PostgreSQL 16** — row-level security, append-only hash-chained audit log
+- **PostgreSQL 18** — row-level security, append-only hash-chained audit log
+
+Production runs on a Hostinger VPS: see [docs/deploy-hostinger-vps.md](docs/deploy-hostinger-vps.md).
+From November to December 2026 the portal ran on Floot; the features added there (message board, sign-in by
+username, IT editing sign-in details, unit visibility, the ORA look) are merged back here (migration 015).
 
 ## Run it locally
 
-Prerequisites: Node.js 22+, PostgreSQL 16+.
+Prerequisites: Node.js 22+, PostgreSQL 18+.
 
 ```bash
 # 1. Create the database and the two login roles (as a PostgreSQL superuser)
@@ -81,6 +85,7 @@ file. They exercise the real database rules through the HTTP API.
 | 12–13 | Online booking portals (rooms, Spa, Studio) with Paystack deposits, holds and the guest's booking page | **Done** |
 | 14 | Reports and group dashboard: revenue, margin, takings, open bills, stock value, occupancy, appointments, best sellers, CSV | **Done** |
 | 15–16 | Hardening (security review fixes), Docker deployment, backups, production setup, data import, CI, go-live checklist | **Done** |
+| 17 | ORÄ Content Haus sales point: pricelist admin, hourly backgrounds and packages, receipts, Paystack QR, refunds with approval, daily report ([docs/content-house.md](docs/content-house.md)) | **Done** |
 
 ## Going live
 
