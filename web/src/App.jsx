@@ -29,6 +29,8 @@ import { AppointmentPage } from './pages/AppointmentPage.jsx';
 import { PartnershipPage } from './pages/PartnershipPage.jsx';
 import { ReportsPage } from './pages/ReportsPage.jsx';
 import { MessagesPage } from './pages/MessagesPage.jsx';
+import { ContentHousePage } from './pages/ContentHousePage.jsx';
+import { ContentHouseSalePage } from './pages/ContentHouseSalePage.jsx';
 
 function Gate() {
   const { me, loadError, refresh } = useSession();
@@ -71,6 +73,8 @@ function Gate() {
         <Route path="/front-desk/:unitId/reservations/:id" element={<ReservationPage />} />
         <Route path="/appointments" element={<AppointmentsPage />} />
         <Route path="/appointments/:unitId/:id" element={<AppointmentPage />} />
+        <Route path="/content-house" element={<ContentHousePage />} />
+        <Route path="/content-house/:unitId/sales/:id" element={<ContentHouseSalePage />} />
         <Route path="/partnership" element={<PartnershipPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/messages" element={<MessagesPage />} />

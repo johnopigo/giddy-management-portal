@@ -85,7 +85,14 @@ export function AppointmentPage() {
       {(a.requires_intake || me.scope.find((u) => u.business_unit_id === unitId)?.unit_type === 'spa') && (
         <ClientRecord unitId={unitId} appt={a} onChanged={appt.reload} />
       )}
-      {a.bill && <AppointmentBill unitId={unitId} appt={a} onChanged={appt.reload} />}
+      {a.sale_id && (
+        <section className="card">
+          <h2>Sold at the Content House desk</h2>
+          <p className="muted small">This booking is paid, refunded or cancelled on its sale, not on its own bill.</p>
+          <Link to={`/content-house/${unitId}/sales/${a.sale_id}`}>Open sale {a.sale_number ?? ''}</Link>
+        </section>
+      )}
+      {a.bill && !a.sale_id && <AppointmentBill unitId={unitId} appt={a} onChanged={appt.reload} />}
       {moving && a.status === 'booked' && (
         <MovePanel appt={a} unitId={unitId} tz={tz} service={service}
           onMove={async (startsAt, slots, preferred) => { if (await run(() => api.post(`${base}/reschedule`, { startsAt, slots, preferred }))) setMoving(false); }} />

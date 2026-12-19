@@ -85,6 +85,7 @@ file. They exercise the real database rules through the HTTP API.
 | 12–13 | Online booking portals (rooms, Spa, Studio) with Paystack deposits, holds and the guest's booking page | **Done** |
 | 14 | Reports and group dashboard: revenue, margin, takings, open bills, stock value, occupancy, appointments, best sellers, CSV | **Done** |
 | 15–16 | Hardening (security review fixes), Docker deployment, backups, production setup, data import, CI, go-live checklist | **Done** |
+| 17 | ORÄ Content House sales point: pricelist admin, hourly backgrounds and packages, receipts, Paystack QR, refunds with approval, daily report ([docs/content-house.md](docs/content-house.md)) | **Done** |
 
 ## Going live
 

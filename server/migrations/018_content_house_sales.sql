@@ -958,6 +958,12 @@ BEGIN
   VALUES (bu.tenant_id, bu.id, 'sales.receipt_footer',
           to_jsonb('Thank you for creating with ORÄ Content House. Bookings can be moved up to 24 hours before the start time.'::text))
   ON CONFLICT (business_unit_id, key) DO NOTHING;
+
+  -- ORA is not VAT-registered: no VAT (and no service charge) on Content House sales and bookings.
+  -- Both stay settings (Pricelist > Receipt and tax) for when that changes. Only run at setup.
+  INSERT INTO business_unit_setting (tenant_id, business_unit_id, key, value)
+  SELECT bu.tenant_id, bu.id, k, '0'::jsonb FROM unnest(ARRAY['tax.vat_pct', 'charges.service_pct']) k
+  ON CONFLICT (business_unit_id, key) DO UPDATE SET value = EXCLUDED.value;
 END $$;
 
 -- Spa: a ₦200, 15-minute test treatment (100% deposit, bookable online) for the live Paystack check,
@@ -987,11 +993,6 @@ END $$;
 
 SELECT ch.seed_pricelist(id) FROM business_unit WHERE unit_type = 'content_studio';
 SELECT ch.seed_spa_test(id) FROM business_unit WHERE unit_type = 'spa';
--- ORA is not VAT-registered: no VAT (and no service charge) on Content House sales and bookings. Both stay settings.
-INSERT INTO business_unit_setting (tenant_id, business_unit_id, key, value)
-SELECT tenant_id, id, k, '0'::jsonb FROM business_unit, unnest(ARRAY['tax.vat_pct', 'charges.service_pct']) k
- WHERE unit_type = 'content_studio'
-ON CONFLICT (business_unit_id, key) DO UPDATE SET value = EXCLUDED.value;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ch FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
