@@ -428,7 +428,10 @@ export function publicRoutes() {
   router.get('/:slug', async (req, res) => {
     const t = await resolveSlug(req);
     const units = await withContext(ctx(req, t), async (c) => (await c.query(
-      `SELECT bu.id, bu.code, bu.name, bu.unit_type FROM business_unit bu
+      `SELECT bu.id, bu.code, bu.name, bu.unit_type,
+              (SELECT coalesce((value #>> '{}')::numeric, 0) FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'tax.vat_pct') AS vat_pct,
+              (SELECT coalesce((value #>> '{}')::numeric, 0) FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'charges.service_pct') AS service_pct
+         FROM business_unit bu
         WHERE bu.tenant_id = sec.current_tenant_id() AND bu.is_active
           AND EXISTS (SELECT 1 FROM portal_unit_visibility pv WHERE pv.business_unit_id = bu.id AND pv.visible)
           AND (SELECT value FROM business_unit_setting WHERE business_unit_id = bu.id AND key = 'online.enabled') = 'true'::jsonb
@@ -499,7 +502,12 @@ export function publicRoutes() {
         `SELECT s.id, s.name, s.description, s.mode, s.duration_min, s.min_slots, s.max_slots, s.price, s.deposit_pct
            FROM bookable_service s WHERE s.business_unit_id = $1 AND s.is_active AND s.online_bookable
             AND EXISTS (SELECT 1 FROM service_resource sr WHERE sr.service_id = s.id) ORDER BY s.name`, [unit.id])).rows;
-      return { unit: { id: unit.id, name: unit.name, unitType: unit.unit_type, timeZone: unit.time_zone }, services };
+      const rates = (await c.query(
+        `SELECT key, value #>> '{}' AS v FROM business_unit_setting WHERE business_unit_id = $1 AND key IN ('tax.vat_pct', 'charges.service_pct')`,
+        [unit.id])).rows;
+      const pct = (k) => Number(rates.find((r) => r.key === k)?.v ?? 0);
+      return { unit: { id: unit.id, name: unit.name, unitType: unit.unit_type, timeZone: unit.time_zone,
+        vatPct: pct('tax.vat_pct'), servicePct: pct('charges.service_pct') }, services };
     }));
   });
 
