@@ -26,7 +26,7 @@ try {
         { key: 'partner', email: 'partner@giddy.local', fullName: 'Spa Partner', role: 'BU_PARTNER', unit: 'SPA', password: DEV_PASSWORD, mustChangePassword: false },
       ],
     });
-    // The Content Haus starter pricelist (editable placeholder prices; VAT and service charge 0).
+    // The Content Haus sets at their promo prices (editable on the Pricelist; VAT and service charge 0).
     await client.query(`SELECT ch.seed_pricelist(id) FROM business_unit WHERE tenant_id = $1 AND unit_type = 'content_studio'`, [result.tenantId]);
     await client.query('COMMIT');
     console.log('Seeded tenant', result.tenantId);

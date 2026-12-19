@@ -5,6 +5,7 @@ import { parse } from '../lib/validate.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { config } from '../config.js';
 import { gateway, gatewayName } from '../payments/gateway.js';
+import { sweepQuietly } from '../services/studioOnline.js';
 
 // ---------------------------------------------------------------------------------------------
 // ORÄ Content Haus sales: the pricelist (managers), the point of sale (desk), refunds with
@@ -29,6 +30,8 @@ const backgroundPatch = z.object({
   name: name.optional(), description: description.optional(), price: money.optional(),
   minHours: z.int().min(1).max(24).optional(), maxHours: z.int().min(1).max(24).optional(),
   isActive: z.boolean().optional(), onlineBookable: z.boolean().optional(), confirm: z.boolean().optional(),
+  photoUrl: z.string().trim().max(500).regex(/^(\/[A-Za-z0-9_./-]+|https:\/\/[^\s"'<>]+)$/, 'a photo address starts with / or https://').nullish(),
+  accent: z.string().trim().regex(/^#[0-9A-Fa-f]{6}$/, 'a colour looks like #9a3f2f').nullish(),
 });
 const extraSchema = z.object({ code, name, description: description.default(''), perHour: z.boolean().default(false), price: money });
 const extraPatch = z.object({
@@ -46,6 +49,9 @@ const packagePatch = z.object({
 const settingsSchema = z.object({
   vatPct: z.number().min(0).max(50).optional(),
   receiptFooter: z.string().trim().max(400).optional(),
+  promoUntil: z.iso.date().nullable().optional(),
+  promoLabel: z.string().trim().max(80).optional(),
+  depositPct: z.number().min(0).max(100).optional(),
 });
 const method = z.enum(['cash', 'card', 'transfer']);
 const paymentSchema = z.object({
@@ -85,9 +91,14 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 async function settingsOf(c, businessUnitId) {
   const rows = (await c.query(
     `SELECT key, value FROM business_unit_setting WHERE business_unit_id = $1
-      AND key IN ('tax.vat_pct', 'sales.receipt_footer')`, [businessUnitId])).rows;
+      AND key IN ('tax.vat_pct', 'sales.receipt_footer', 'sales.promo_until', 'sales.promo_label', 'online.deposit_pct', 'online.enabled')`,
+    [businessUnitId])).rows;
   const get = (k) => rows.find((r) => r.key === k)?.value;
-  return { vatPct: Number(get('tax.vat_pct') ?? 0), receiptFooter: get('sales.receipt_footer') ?? '', refundCapPct: 50 };
+  return {
+    vatPct: Number(get('tax.vat_pct') ?? 0), receiptFooter: get('sales.receipt_footer') ?? '', refundCapPct: 50,
+    promoUntil: get('sales.promo_until') ?? null, promoLabel: get('sales.promo_label') ?? 'Early-bird promo prices',
+    depositPct: Number(get('online.deposit_pct') ?? 75), onlineEnabled: get('online.enabled') === true,
+  };
 }
 
 /** Where Paystack sends the customer's phone after paying: the public "payment received" page. */
@@ -157,7 +168,7 @@ export function contentHouseRoutes() {
       if (!unit) throw notFound('Business unit not found.');
       const backgrounds = (await c.query(
         `SELECT s.id AS service_id, s.code, s.name, s.description, s.price, s.min_slots AS min_hours, s.max_slots AS max_hours,
-                s.is_active, s.online_bookable, s.price_confirmed, s.sort_order,
+                s.is_active, s.online_bookable, s.price_confirmed, s.sort_order, s.photo_url, s.accent,
                 (SELECT sr.resource_id FROM service_resource sr WHERE sr.service_id = s.id ORDER BY sr.role LIMIT 1) AS resource_id
            FROM bookable_service s WHERE s.business_unit_id = $1 AND s.sales_background
           ORDER BY s.sort_order, s.name`, [businessUnitId])).rows;
@@ -186,7 +197,7 @@ export function contentHouseRoutes() {
            FROM resource_hours h WHERE h.resource_id = (
              SELECT sr.resource_id FROM bookable_service s JOIN service_resource sr ON sr.service_id = s.id
               WHERE s.business_unit_id = $1 AND s.sales_background ORDER BY s.sort_order LIMIT 1)`, [businessUnitId])).rows[0].hours;
-      const fallback = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opens: '08:00', closes: '22:00' }));
+      const fallback = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opens: '09:00', closes: '20:00' }));
       await c.query('SELECT bk.set_hours($1, $2)', [r.id, JSON.stringify(hours.length ? hours : fallback)]);
       const s = (await c.query(
         `INSERT INTO bookable_service (tenant_id, business_unit_id, code, name, description, mode, duration_min, buffer_min,
@@ -210,10 +221,13 @@ export function contentHouseRoutes() {
         `UPDATE bookable_service SET name = coalesce($3, name), description = coalesce($4, description), price = coalesce($5, price),
                 min_slots = coalesce($6, min_slots), max_slots = coalesce($7, max_slots), is_active = coalesce($8, is_active),
                 online_bookable = coalesce($9, online_bookable),
-                price_confirmed = price_confirmed OR $10::boolean OR $5::numeric IS NOT NULL
+                price_confirmed = price_confirmed OR $10::boolean OR $5::numeric IS NOT NULL,
+                photo_url = CASE WHEN $11::boolean THEN nullif($12, '') ELSE photo_url END,
+                accent = CASE WHEN $13::boolean THEN nullif($14, '') ELSE accent END
           WHERE id = $1 AND business_unit_id = $2 AND sales_background RETURNING id`,
         [id, businessUnitId, b.name ?? null, b.description ?? null, b.price ?? null, b.minHours ?? null, b.maxHours ?? null,
-          b.isActive ?? null, b.onlineBookable ?? null, b.confirm ?? false])).rows[0];
+          b.isActive ?? null, b.onlineBookable ?? null, b.confirm ?? false,
+          b.photoUrl !== undefined, b.photoUrl ?? null, b.accent !== undefined, b.accent ?? null])).rows[0];
       if (!s) throw notFound('Background not found.');
       if (b.name || b.isActive !== undefined) {
         await c.query(
@@ -280,6 +294,9 @@ export function contentHouseRoutes() {
         [businessUnitId, key, JSON.stringify(value)]);
       if (b.vatPct !== undefined) await put('tax.vat_pct', b.vatPct);
       if (b.receiptFooter !== undefined) await put('sales.receipt_footer', b.receiptFooter);
+      if (b.promoUntil !== undefined) await put('sales.promo_until', b.promoUntil);
+      if (b.promoLabel !== undefined) await put('sales.promo_label', b.promoLabel);
+      if (b.depositPct !== undefined) await put('online.deposit_pct', b.depositPct);
     });
     res.status(204).end();
   });
@@ -289,9 +306,13 @@ export function contentHouseRoutes() {
   router.get('/:businessUnitId/board', async (req, res) => {
     const { businessUnitId } = parse(unitParam, req.params);
     const { date } = parse(dateQuery, req.query);
+    await sweepQuietly(req.auth?.tenantId, null, { correlationId: req.correlationId, ip: req.ip });
     res.json(await req.db(async (c) => {
       const backgrounds = (await c.query(
-        `SELECT s.id AS service_id, s.name, s.price, s.min_slots AS min_hours, s.max_slots AS max_hours, r.id AS resource_id,
+        `SELECT s.id AS service_id,
+                CASE WHEN (SELECT count(*) FROM service_resource o JOIN bookable_service os ON os.id = o.service_id
+                            WHERE o.resource_id = r.id AND os.sales_background AND os.is_active) > 1 THEN r.name ELSE s.name END AS name,
+                s.price, s.min_slots AS min_hours, s.max_slots AS max_hours, r.id AS resource_id,
                 coalesce((SELECT jsonb_agg(jsonb_build_object('opens', to_char(h.opens, 'HH24:MI'),
                                   'closes', CASE WHEN h.closes = '24:00' THEN '24:00' ELSE to_char(h.closes, 'HH24:MI') END) ORDER BY h.opens)
                             FROM resource_hours h WHERE h.resource_id = r.id AND h.weekday = extract(isodow FROM $2::date)), '[]') AS hours,
@@ -307,7 +328,10 @@ export function contentHouseRoutes() {
            JOIN LATERAL (SELECT sr.resource_id FROM service_resource sr WHERE sr.service_id = s.id ORDER BY sr.role LIMIT 1) x ON true
            JOIN bookable_resource r ON r.id = x.resource_id
           WHERE s.business_unit_id = $1 AND s.sales_background AND s.is_active
-          ORDER BY s.sort_order, s.name`, [businessUnitId, date])).rows;
+            AND NOT EXISTS (SELECT 1 FROM service_resource o JOIN bookable_service os ON os.id = o.service_id
+                             WHERE o.resource_id = r.id AND os.sales_background AND os.is_active AND os.id <> s.id
+                               AND (os.sort_order, os.id::text) < (s.sort_order, s.id::text))
+          ORDER BY s.sort_order, r.id`, [businessUnitId, date])).rows;
       const tz = (await c.query('SELECT time_zone FROM business_unit WHERE id = $1', [businessUnitId])).rows[0]?.time_zone;
       return { date, timeZone: tz, backgrounds };
     }));
@@ -317,6 +341,7 @@ export function contentHouseRoutes() {
   router.get('/:businessUnitId/dashboard', async (req, res) => {
     const { businessUnitId } = parse(unitParam, req.params);
     const { date } = parse(dateQuery, req.query);
+    await sweepQuietly(req.auth?.tenantId, null, { correlationId: req.correlationId, ip: req.ip });
     res.json(await req.db(async (c) => {
       const k = (await c.query(
         `SELECT count(*) FILTER (WHERE s.status <> 'cancelled')::int AS sales,

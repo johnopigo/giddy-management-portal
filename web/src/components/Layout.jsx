@@ -42,6 +42,46 @@ export function navItemsFor(me) {
   return buildNav(me);
 }
 
+/** The public booking pages, opened in a new tab and copied in one tap (to send to customers). */
+function PublicLinks({ me }) {
+  const [copied, setCopied] = useState(null);
+  const slug = me.user.public_slug;
+  if (!slug) return null;
+  const origin = window.location.origin;
+  const links = [
+    { key: 'studio', label: 'Content Haus booking page', href: `${origin}/studio`, show: true },
+    { key: 'all', label: 'All booking pages', href: `${origin}/book/${slug}`, show: true },
+  ].filter((l) => l.show);
+  const copy = async (l) => {
+    try {
+      await navigator.clipboard.writeText(l.href);
+    } catch {
+      window.prompt('Copy this link', l.href);
+    }
+    setCopied(l.key);
+    setTimeout(() => setCopied((c) => (c === l.key ? null : c)), 1800);
+  };
+  return (
+    <div className="nav-group nav-public">
+      <div className="nav-group-label">Booking pages (public)</div>
+      {links.map((l) => (
+        <div className="nav-public-row" key={l.key}>
+          <a href={l.href} target="_blank" rel="noreferrer" title={`Open ${l.href}`}>
+            <Icon name="globe" size={19} />
+            <span>{l.label}</span>
+            <Icon name="external" size={14} />
+          </a>
+          <button type="button" className={`nav-copy${copied === l.key ? ' done' : ''}`} onClick={() => copy(l)}
+            aria-label={`Copy the ${l.label} link`} title="Copy link to send to customers">
+            <Icon name={copied === l.key ? 'check' : 'copy'} size={15} />
+            <span>{copied === l.key ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function titleFor(pathname, items) {
   if (pathname === '/') return 'Dashboard';
   if (pathname.startsWith('/account/password')) return 'Change password';
@@ -114,6 +154,7 @@ export function Layout({ children }) {
           <button className="icon-btn drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="close" /></button>
         </div>
         <nav className="sidebar-nav">
+          <PublicLinks me={me} />
           {groups.map((g) => (
             <div className="nav-group" key={g}>
               <div className="nav-group-label">{g}</div>

@@ -39,24 +39,28 @@ before(async () => {
 });
 after(closePools);
 
-test('the pricelist: six backgrounds, extras and the 5% package, seeded as placeholders; only managers change it', async () => {
+test('the pricelist: the real sets at their promo prices, extras and the 5% package; only managers change it', async () => {
   const p = (await desk.api.get(`${U()}/pricelist`)).body;
   bgs = p.backgrounds;
   extras = p.extras;
   multi = p.packages.find((x) => x.code === 'MULTI');
-  assert.equal(bgs.length, 6);
-  assert.ok(bgs.every((b) => b.price_confirmed === false), 'seeded prices are placeholders to confirm');
+  assert.deepEqual(bgs.map((b) => [b.name, Number(b.price)]), [
+    ['The Russet', 25000], ['The Moss', 20000], ['Dusk', 25000], ['Halo', 25000], ['The Ivory', 20000], ['The Nook', 20000],
+    ['Duo · Both sides', 25000], ['Duo · One side', 15000], ['Backdrop', 20000]]);
+  assert.ok(bgs.every((b) => b.price_confirmed && b.online_bookable && b.photo_url), 'confirmed, on the public page, with a photo');
+  assert.equal(p.settings.promoUntil, '2026-12-31');
+  assert.equal(p.settings.depositPct, 75);
   assert.equal(Number(multi.discount_pct), 5);
   assert.equal(Number(extra('TEST200').price), 200);
   assert.ok(extra('TEST200').is_test);
   assert.equal(p.unit.can_edit, false, 'the desk reads the pricelist but cannot change it');
 
-  assert.equal((await desk.api.patch(`${U()}/backgrounds/${bg('Pink Lounge').service_id}`, { price: 1 })).status, 404, 'row-level security hides it from writers without CFG');
+  assert.equal((await desk.api.patch(`${U()}/backgrounds/${bg('The Nook').service_id}`, { price: 1 })).status, 404, 'row-level security hides it from writers without CFG');
   assert.equal((await desk.api.put(`${U()}/settings`, { vatPct: 7.5 })).status, 403);
 
   // The test tenant starts with 7.5% VAT and 10% service on every unit; ORA is not VAT-registered.
   assert.equal((await manager.api.put(`${U()}/settings`, { vatPct: 0, receiptFooter: 'Thank you!' })).status, 204);
-  assert.equal((await manager.api.patch(`${U()}/backgrounds/${bg('Pink Lounge').service_id}`, { price: 18000 })).status, 204);
+  assert.equal((await manager.api.patch(`${U()}/backgrounds/${bg('The Nook').service_id}`, { price: 18000 })).status, 204);
   const added = await manager.api.post(`${U()}/backgrounds`, { code: 'BG7', name: 'Rooftop Garden', price: 30000 });
   assert.equal(added.status, 201, JSON.stringify(added.body));
   assert.equal((await manager.api.patch(`${U()}/backgrounds/${added.body.serviceId}`, { isActive: false })).status, 204);
@@ -65,18 +69,20 @@ test('the pricelist: six backgrounds, extras and the 5% package, seeded as place
   const q = (await manager.api.get(`${U()}/pricelist`)).body;
   bgs = q.backgrounds.filter((b) => b.is_active);
   extras = q.extras;
-  assert.equal(Number(bg('Pink Lounge').price), 18000);
-  assert.equal(bg('Pink Lounge').price_confirmed, true, 'saving a price confirms it');
-  assert.equal(q.backgrounds.length, 7);
+  assert.equal(Number(bg('The Nook').price), 18000);
+  assert.equal(bg('The Nook').price_confirmed, true, 'saving a price confirms it');
+  assert.equal(q.backgrounds.length, 10);
   assert.equal(q.settings.vatPct, 0);
   const board = (await desk.api.get(`${U()}/board?date=${D}`)).body;
-  assert.equal(board.backgrounds.length, 6, 'a switched-off background is not sold');
+  assert.equal(board.backgrounds.length, 8, 'a switched-off background is not sold; the Duo is one row (one set, two ways to sell it)');
+  assert.equal(board.backgrounds.filter((b) => b.name === 'Duo').length, 1);
+  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '09:00' && b.hours[0].closes === '20:00'), 'sessions run 9am to 8pm');
 });
 
 let single;
 test('a single-background sale with an extra, paid in cash, books the hours and gives a numbered receipt', async () => {
   const r = await sell({
-    backgrounds: [{ serviceId: bg('Studio White (cyclorama)').service_id, startsAt: at(D, '10:00'), hours: 2 }],
+    backgrounds: [{ serviceId: bg('The Ivory').service_id, startsAt: at(D, '10:00'), hours: 2 }],
     extras: [{ extraId: extra('LIGHT').id, qty: 2 }],
     payments: [{ method: 'cash', amount: 50000 }],
   });
@@ -90,22 +96,22 @@ test('a single-background sale with an extra, paid in cash, books the hours and 
   assert.equal(s.lines.length, 2);
   assert.ok(s.lines[0].booking_ref, 'the background line is a real booking');
   const board = (await desk.api.get(`${U()}/board?date=${D}`)).body;
-  const white = board.backgrounds.find((b) => b.name === 'Studio White (cyclorama)');
+  const white = board.backgrounds.find((b) => b.name === 'The Ivory');
   assert.equal(white.bookings.length, 1);
   assert.equal(white.bookings[0].saleNumber, s.sale_number);
 });
 
 let pkg;
 test('a multi-background package holds several backgrounds for the same hours at 5% off', async () => {
-  const names = ['Pink Lounge', 'Black Luxe', 'Boho Living Room'];
+  const names = ['The Nook', 'Dusk', 'Halo'];
   const wrongTimes = await sell({
     packageId: multi.id,
-    backgrounds: [{ serviceId: bg('Pink Lounge').service_id, startsAt: at(D, '12:00'), hours: 2 },
-      { serviceId: bg('Black Luxe').service_id, startsAt: at(D, '14:00'), hours: 2 }],
+    backgrounds: [{ serviceId: bg('The Nook').service_id, startsAt: at(D, '12:00'), hours: 2 },
+      { serviceId: bg('Dusk').service_id, startsAt: at(D, '14:00'), hours: 2 }],
   });
   assert.equal(wrongTimes.status, 400);
   assert.match(wrongTimes.body.error, /same hours/);
-  const one = await sell({ packageId: multi.id, backgrounds: [{ serviceId: bg('Pink Lounge').service_id, startsAt: at(D, '12:00'), hours: 2 }] });
+  const one = await sell({ packageId: multi.id, backgrounds: [{ serviceId: bg('The Nook').service_id, startsAt: at(D, '12:00'), hours: 2 }] });
   assert.equal(one.status, 400);
   assert.match(one.body.error, /at least 2/);
 
@@ -116,7 +122,7 @@ test('a multi-background package holds several backgrounds for the same hours at
   assert.equal(r.status, 201, JSON.stringify(r.body));
   pkg = r.body.id;
   const s = await sale(pkg);
-  const list = (18000 + 15000 + 15000) * 2;
+  const list = (18000 + 25000 + 25000) * 2;
   assert.equal(Number(s.background_total), list);
   assert.equal(Number(s.discount_amount), list * 0.05);
   assert.equal(Number(s.total), list * 0.95);
@@ -126,20 +132,20 @@ test('a multi-background package holds several backgrounds for the same hours at
 });
 
 test('different customers use different backgrounds at the same time; one background is never sold twice', async () => {
-  const other = await sell({ backgrounds: [{ serviceId: bg('Green Screen').service_id, startsAt: at(D, '12:00'), hours: 1 }] });
-  assert.equal(other.status, 201, 'Green Screen is free while Kola holds three others');
+  const other = await sell({ backgrounds: [{ serviceId: bg('The Moss').service_id, startsAt: at(D, '12:00'), hours: 1 }] });
+  assert.equal(other.status, 201, 'The Moss is free while Kola holds three others');
 
   const before = (await desk.api.get(`${U()}/sales`)).body.length;
   const clash = await sell({
     packageId: multi.id,
-    backgrounds: [{ serviceId: bg('Podcast Corner').service_id, startsAt: at(D, '13:00'), hours: 1 },
-      { serviceId: bg('Pink Lounge').service_id, startsAt: at(D, '13:00'), hours: 1 }],
+    backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '13:00'), hours: 1 },
+      { serviceId: bg('The Nook').service_id, startsAt: at(D, '13:00'), hours: 1 }],
   });
   assert.equal(clash.status, 409);
-  assert.match(clash.body.error, /Pink Lounge/);
-  assert.equal((await desk.api.get(`${U()}/sales`)).body.length, before, 'all or nothing: Podcast Corner was not booked either');
+  assert.match(clash.body.error, /The Nook/);
+  assert.equal((await desk.api.get(`${U()}/sales`)).body.length, before, 'all or nothing: The Russet was not booked either');
   const board = (await desk.api.get(`${U()}/board?date=${D}`)).body;
-  assert.equal(board.backgrounds.find((b) => b.name === 'Podcast Corner').bookings.length, 0);
+  assert.equal(board.backgrounds.find((b) => b.name === 'The Russet').bookings.length, 0);
 });
 
 test('payments: never more than is owed; a bank POS card payment needs the slip reference', async () => {
@@ -220,7 +226,7 @@ test('nobody but the System Owner approves their own refund; a rejection needs a
 
 test('a refund can release the bookings: the sale is cancelled and the backgrounds are free again', async () => {
   const r = await sell({
-    backgrounds: [{ serviceId: bg('Podcast Corner').service_id, startsAt: at(D, '18:00'), hours: 2 }],
+    backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '18:00'), hours: 2 }],
     payments: [{ method: 'cash', amount: 20000 }],
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -231,16 +237,16 @@ test('a refund can release the bookings: the sale is cancelled and the backgroun
   assert.equal(s.lines[0].appointment_status, 'cancelled');
   assert.equal(Number(s.written_off), 30000, 'the unpaid part is written off');
   assert.equal(Number(s.paid) - Number(s.refunded), 10000, 'half the deposit kept');
-  const again = await sell({ customerId: kola.id, backgrounds: [{ serviceId: bg('Podcast Corner').service_id, startsAt: at(D, '18:00'), hours: 1 }] });
+  const again = await sell({ customerId: kola.id, backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '18:00'), hours: 1 }] });
   assert.equal(again.status, 201, 'the time is free again');
 });
 
 test('cancelling a sale: unpaid is simple; money paid needs a refund or is kept as a fee', async () => {
-  const unpaid = (await sell({ backgrounds: [{ serviceId: bg('Black Luxe').service_id, startsAt: at(D, '19:00'), hours: 1 }] })).body.id;
+  const unpaid = (await sell({ backgrounds: [{ serviceId: bg('Dusk').service_id, startsAt: at(D, '19:00'), hours: 1 }] })).body.id;
   assert.equal((await desk.api.post(`${U()}/sales/${unpaid}/cancel`, { reason: 'No show on the phone' })).status, 204);
   assert.equal((await sale(unpaid)).status, 'cancelled');
 
-  const paid = (await sell({ backgrounds: [{ serviceId: bg('Black Luxe').service_id, startsAt: at(D, '20:00'), hours: 1 }],
+  const paid = (await sell({ backgrounds: [{ serviceId: bg('Dusk').service_id, startsAt: at(D, '17:00'), hours: 1 }],
     payments: [{ method: 'cash', amount: 5000 }] })).body.id;
   const refuse = await desk.api.post(`${U()}/sales/${paid}/cancel`, { reason: 'Changed plans' });
   assert.equal(refuse.status, 400);
@@ -248,7 +254,7 @@ test('cancelling a sale: unpaid is simple; money paid needs a refund or is kept 
   assert.equal((await desk.api.post(`${U()}/sales/${paid}/cancel`, { reason: 'Late cancellation', keepPaid: true })).status, 204);
   const s = await sale(paid);
   assert.equal(s.status, 'cancelled');
-  assert.equal(Number(s.written_off), 10000);
+  assert.equal(Number(s.written_off), 20000);
 });
 
 test('Paystack at the desk: a payment page for the balance, confirmed by the gateway and never applied twice', async () => {
@@ -306,7 +312,7 @@ test('the daily report: sales, discounts, takings by method, refunds and who too
   assert.equal(m('payment', 'card', 'bank_pos'), 50000);
   assert.ok(m('refund', 'cash', 'desk') > 0 && m('refund', 'transfer', 'desk') > 0);
   assert.equal(rep.totals.net, rep.totals.collected - rep.totals.refunded);
-  assert.ok(rep.byBackground.some((b) => b.name === 'Pink Lounge'));
+  assert.ok(rep.byBackground.some((b) => b.name === 'The Nook'));
   assert.ok(rep.byStaff.length >= 2);
   const dash = (await desk.api.get(`${U()}/dashboard?date=${D}`)).body;
   assert.ok(dash.bookedHours > 0);

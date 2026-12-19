@@ -43,7 +43,7 @@ export function ContentHousePage() {
   if (units.length === 0) return <><PageHeader title="Content Haus" /><div className="card muted">You have no access to the Content Haus.</div></>;
   return (
     <>
-      <PageHeader title="ORÄ Content Haus" subtitle="Sell backgrounds by the hour, packages and extras; take payment; give receipts."
+      <PageHeader title="ORÄ Content Haus" subtitle="Sell sets by the session, packages and extras; take payment; give receipts. Online bookings appear here too."
         actions={<UnitPicker units={units} value={unitId} onChange={setUnitId} />} />
       <ErrorNote error={rights.error} />
       {r && <Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}
@@ -627,6 +627,8 @@ function Pricelist({ unitId }) {
     } catch (err) { setError(err); return false; }
   };
   const placeholders = backgrounds.filter((b) => !b.price_confirmed).length + extras.filter((x) => !x.price_confirmed).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const promoOver = settings.promoUntil && settings.promoUntil < today;
   return (
     <>
       <div className="row spread">
@@ -634,16 +636,38 @@ function Pricelist({ unitId }) {
         {saved && <span className="good-text small"><Icon name="check" size={14} /> Saved {saved.toLocaleTimeString('en-GB', { timeStyle: 'short' })}</span>}
       </div>
       {placeholders > 0 && (
-        <div className="notice">{placeholders} price{placeholders === 1 ? ' is a placeholder' : 's are placeholders'} from the pricing proposal (Yenagoa estimates).
+        <div className="notice">{placeholders} price{placeholders === 1 ? ' is a placeholder' : 's are placeholders'} and not yet checked.
           {edit ? ' Saving a price, or pressing Confirm, marks it as checked.' : ''}</div>
+      )}
+      {promoOver && (
+        <div className="notice">The promo prices ended on {settings.promoUntil}. Set the new prices below, then clear or move the promo end date.</div>
       )}
       <ErrorNote error={error} />
       <section className="card">
-        <h2>Backgrounds (per hour)</h2>
-        <p className="muted small">Each background is booked on its own, so different customers can use different backgrounds at the same time.</p>
+        <h2>Public booking page</h2>
+        <div className="row wrap">
+          <label>Promo ends
+            <Field label="Promo end date" type="date" width="160px" value={settings.promoUntil ?? ''} disabled={!edit}
+              onSave={(v) => save('/settings', { promoUntil: v || null }, 'put')} />
+          </label>
+          <label className="grow">Promo label
+            <Field label="Promo label" value={settings.promoLabel} disabled={!edit} onSave={(promoLabel) => save('/settings', { promoLabel }, 'put')} />
+          </label>
+          <label>Deposit %
+            <Field label="Deposit percent" type="number" width="90px" value={settings.depositPct} disabled={!edit} onSave={(depositPct) => save('/settings', { depositPct }, 'put')} />
+          </label>
+        </div>
+        <p className="muted small">
+          Customers pay the deposit through Paystack when they book online; the balance is taken at the desk. The promo note shows on the page until the end date.
+          {settings.onlineEnabled ? '' : ' Online booking is switched off for this studio.'}
+        </p>
+      </section>
+      <section className="card">
+        <h2>Sets (per 60-minute session)</h2>
+        <p className="muted small">Each set is booked on its own, so different customers can use different sets at the same time. Photo: a path such as /content-haus/sets/duo.jpg or an https link. Colour: the page's accent for that set (#rrggbb).</p>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Code</th><th>Name</th><th className="num">Price / hour</th><th className="num">Min h</th><th className="num">Max h</th><th>On sale</th><th>Website</th><th /></tr></thead>
+            <thead><tr><th>Code</th><th>Name</th><th className="num">Price / session</th><th className="num">Min</th><th className="num">Max</th><th>Photo and colour</th><th>On sale</th><th>Website</th><th /></tr></thead>
             <tbody>
               {backgrounds.map((b) => (
                 <tr key={b.service_id} className={b.is_active ? '' : 'dim'}>
@@ -652,6 +676,13 @@ function Pricelist({ unitId }) {
                   <td className="num"><Field label={`${b.code} price`} type="number" width="110px" value={Number(b.price)} disabled={!edit} onSave={(price) => save(`/backgrounds/${b.service_id}`, { price })} /></td>
                   <td className="num"><Field label={`${b.code} minimum hours`} type="number" width="64px" value={b.min_hours} disabled={!edit} onSave={(minHours) => save(`/backgrounds/${b.service_id}`, { minHours })} /></td>
                   <td className="num"><Field label={`${b.code} maximum hours`} type="number" width="64px" value={b.max_hours} disabled={!edit} onSave={(maxHours) => save(`/backgrounds/${b.service_id}`, { maxHours })} /></td>
+                  <td>
+                    <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                      {b.photo_url && <img src={b.photo_url} alt="" style={{ width: 28, height: 36, objectFit: 'cover', borderRadius: '14px 14px 3px 3px', outline: `2px solid ${b.accent ?? 'transparent'}` }} />}
+                      <Field label={`${b.code} photo`} width="190px" value={b.photo_url ?? ''} disabled={!edit} onSave={(photoUrl) => save(`/backgrounds/${b.service_id}`, { photoUrl: photoUrl || null })} />
+                      <Field label={`${b.code} colour`} width="86px" value={b.accent ?? ''} disabled={!edit} onSave={(accent) => save(`/backgrounds/${b.service_id}`, { accent: accent || null })} />
+                    </div>
+                  </td>
                   <td><input type="checkbox" aria-label={`${b.name} on sale`} checked={b.is_active} disabled={!edit} onChange={(e) => save(`/backgrounds/${b.service_id}`, { isActive: e.target.checked })} /></td>
                   <td><input type="checkbox" aria-label={`${b.name} bookable online`} checked={b.online_bookable} disabled={!edit} onChange={(e) => save(`/backgrounds/${b.service_id}`, { onlineBookable: e.target.checked })} /></td>
                   <td>{!b.price_confirmed && (edit
@@ -665,10 +696,10 @@ function Pricelist({ unitId }) {
         {edit && (
           <div className="row wrap add-row">
             <input placeholder="Code (e.g. BG7)" value={newBg.code} onChange={(e) => setNewBg({ ...newBg, code: e.target.value })} style={{ width: 130 }} />
-            <input className="grow" placeholder="New background name" value={newBg.name} onChange={(e) => setNewBg({ ...newBg, name: e.target.value })} />
-            <input type="number" placeholder="Price / hour" value={newBg.price} onChange={(e) => setNewBg({ ...newBg, price: e.target.value })} style={{ width: 140 }} />
+            <input className="grow" placeholder="New set name" value={newBg.name} onChange={(e) => setNewBg({ ...newBg, name: e.target.value })} />
+            <input type="number" placeholder="Price / session" value={newBg.price} onChange={(e) => setNewBg({ ...newBg, price: e.target.value })} style={{ width: 140 }} />
             <button className="secondary" disabled={!newBg.code || !newBg.name || newBg.price === ''}
-              onClick={async () => { if (await save('/backgrounds', { code: newBg.code, name: newBg.name, price: Number(newBg.price) }, 'post')) setNewBg({ code: '', name: '', price: '' }); }}>Add background</button>
+              onClick={async () => { if (await save('/backgrounds', { code: newBg.code, name: newBg.name, price: Number(newBg.price) }, 'post')) setNewBg({ code: '', name: '', price: '' }); }}>Add set</button>
           </div>
         )}
       </section>
