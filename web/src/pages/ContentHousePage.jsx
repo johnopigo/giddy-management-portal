@@ -669,7 +669,7 @@ function Pricelist({ unitId }) {
       </section>
       <section className="card">
         <h2>Sets (per 60-minute session)</h2>
-        <p className="muted small">Each set is booked on its own, so different customers can use different sets at the same time. Photo: a path such as /content-haus/sets/duo.jpg or an https link. Colour: the page's accent for that set (#rrggbb).</p>
+        <p className="muted small">Each set is booked on its own, so different customers can use different sets at the same time. Flip, Flip II and Flip &amp; Flip II share one space, so the two sides are never sold to two customers for the same hour. Photo: a path such as /content-haus/sets/flip.jpg or an https link. Colour: the page's accent for that set (#rrggbb).</p>
         <div className="table-wrap">
           <table>
             <thead><tr><th>Code</th><th>Name</th><th className="num">Price / session</th><th className="num">Min</th><th className="num">Max</th><th>Photo and colour</th><th>On sale</th><th>Website</th><th /></tr></thead>

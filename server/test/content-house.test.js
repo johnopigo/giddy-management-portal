@@ -45,8 +45,8 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   extras = p.extras;
   multi = p.packages.find((x) => x.code === 'MULTI');
   assert.deepEqual(bgs.map((b) => [b.name, Number(b.price)]), [
-    ['The Russet', 25000], ['The Moss', 20000], ['Dusk', 25000], ['Halo', 25000], ['The Ivory', 20000], ['The Nook', 20000],
-    ['Duo · Both sides', 25000], ['Duo · One side', 15000], ['Backdrop', 20000]]);
+    ['The Russet', 25000], ['The Moss', 20000], ['Dusk', 25000], ['Halo', 20000], ['The Ivory', 20000], ['The Nook', 20000],
+    ['Flip', 15000], ['Flip II', 15000], ['Flip & Flip II', 25000], ['Backdrop', 20000]]);
   assert.ok(bgs.every((b) => b.price_confirmed && b.online_bookable && b.photo_url), 'confirmed, on the public page, with a photo');
   assert.equal(p.settings.promoUntil, '2026-12-31');
   assert.equal(p.settings.depositPct, 75);
@@ -71,11 +71,11 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   extras = q.extras;
   assert.equal(Number(bg('The Nook').price), 18000);
   assert.equal(bg('The Nook').price_confirmed, true, 'saving a price confirms it');
-  assert.equal(q.backgrounds.length, 10);
+  assert.equal(q.backgrounds.length, 11);
   assert.equal(q.settings.vatPct, 0);
   const board = (await desk.api.get(`${U()}/board?date=${D}`)).body;
-  assert.equal(board.backgrounds.length, 8, 'a switched-off background is not sold; the Duo is one row (one set, two ways to sell it)');
-  assert.equal(board.backgrounds.filter((b) => b.name === 'Duo').length, 1);
+  assert.equal(board.backgrounds.length, 8, 'a switched-off background is not sold; Flip and Flip II are one row (one set, three ways to sell it)');
+  assert.equal(board.backgrounds.filter((b) => b.name === 'Flip & Flip II').length, 1);
   assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '08:00' && b.hours[0].closes === '18:00'), 'sessions run 8am to 6pm');
 });
 
@@ -122,7 +122,7 @@ test('a multi-background package holds several backgrounds for the same hours at
   assert.equal(r.status, 201, JSON.stringify(r.body));
   pkg = r.body.id;
   const s = await sale(pkg);
-  const list = (18000 + 25000 + 25000) * 2;
+  const list = (18000 + 25000 + 20000) * 2;
   assert.equal(Number(s.background_total), list);
   assert.equal(Number(s.discount_amount), list * 0.05);
   assert.equal(Number(s.total), list * 0.95);

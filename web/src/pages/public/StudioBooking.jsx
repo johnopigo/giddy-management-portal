@@ -35,6 +35,26 @@ const dayParts = (date) => {
 };
 const plusHours = (iso, h) => new Date(new Date(iso).getTime() + h * 3600_000).toISOString();
 
+// The Backdrop's paper comes in four colours. Its photo has a mask of just the paper, so the page
+// can colour the paper and slowly move from one colour to the next (or show the one a customer taps).
+const PAPER_COLOURS = [
+  { name: 'Pink', paper: '#f0b4c3', accent: '#c96a86' },
+  { name: 'Red', paper: '#b81d2b', accent: '#b81d2b' },
+  { name: 'White', paper: '#ffffff', accent: '#9c8f84' },
+  { name: 'Nude', paper: '#d8b094', accent: '#b48a6c' },
+];
+const PAPER_MASKS = { '/content-haus/sets/backdrop.jpg': '/content-haus/sets/backdrop-paper.png' };
+const paperMaskOf = (photo) => PAPER_MASKS[photo] ?? null;
+const PAPER_SECONDS = 4.2;
+const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+/** The paper colour layer laid over a photo that has a paper mask (nothing for other photos). */
+function Paper({ photo, className = '' }) {
+  const mask = paperMaskOf(photo);
+  if (!mask) return null;
+  return <span className={`chs-paper ${className}`} aria-hidden="true" style={{ WebkitMaskImage: `url("${mask}")`, maskImage: `url("${mask}")` }} />;
+}
+
 function hexToRgb(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
   if (!m) return [138, 106, 58];
@@ -91,17 +111,21 @@ function Backdrop({ photo }) {
   }, [photo]);
   return (
     <div className="chs-bg" aria-hidden="true">
-      {layers.map((l, i) => <div key={l.key} className={`chs-bg-layer${i === layers.length - 1 ? ' on' : ''}`} style={{ backgroundImage: `url("${l.photo}")` }} />)}
+      {layers.map((l, i) => (
+        <div key={l.key} className={`chs-bg-layer${i === layers.length - 1 ? ' on' : ''}`} style={{ backgroundImage: `url("${l.photo}")` }}>
+          <Paper photo={l.photo} />
+        </div>
+      ))}
       <div className="chs-veil" />
       <div className="chs-grain" />
     </div>
   );
 }
 
-function Themed({ accent, photo, children, className = '' }) {
+function Themed({ accent, photo, paper, children, className = '' }) {
   const [r, g, b] = hexToRgb(accent ?? FALLBACK_ACCENT);
   return (
-    <div className={`chs ${className}`} style={{ '--accent': `rgb(${r} ${g} ${b})`, '--accent-rgb': `${r} ${g} ${b}` }}>
+    <div className={`chs ${className}`} style={{ '--accent': `rgb(${r} ${g} ${b})`, '--accent-rgb': `${r} ${g} ${b}`, ...(paper ? { '--paper-tint': paper } : {}) }}>
       <Backdrop photo={photo} />
       {children}
     </div>
@@ -122,6 +146,7 @@ function Arch({ set, onPrev, onNext }) {
       style={{ '--tx': tilt.x, '--ty': tilt.y }}>
       <div className="chs-arch-frame">
         {set.photo && <img key={set.photo} src={set.photo} alt={`${set.name} set at ORÄ Content Haus`} />}
+        {set.photo && <Paper key={`p-${set.photo}`} photo={set.photo} className="arch" />}
         <div className="chs-arch-shine" />
       </div>
       <button type="button" className="chs-nav prev" onClick={onPrev} aria-label="Previous set">‹</button>
@@ -130,7 +155,21 @@ function Arch({ set, onPrev, onNext }) {
   );
 }
 
-function Story({ set, promo }) {
+/** The four paper colours: the one showing is marked; tap one to keep it. */
+function PaperSwatches({ value, onPick }) {
+  return (
+    <div className="chs-swatches" role="radiogroup" aria-label="Backdrop colour">
+      {PAPER_COLOURS.map((c, i) => (
+        <button type="button" role="radio" aria-checked={i === value} key={c.name} className={i === value ? 'on' : ''}
+          style={{ '--sw': c.paper }} onClick={() => onPick(i)}>
+          <i aria-hidden="true" />{c.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Story({ set, promo, paper, onPaper }) {
   return (
     <div className="chs-story" key={set.id}>
       <div className="chs-setno">Set No. {String(set.number).padStart(2, '0')}</div>
@@ -138,9 +177,10 @@ function Story({ set, promo }) {
       <p className="chs-desc">{set.description}</p>
       <div className="chs-price">
         {set.options.length > 1
-          ? set.options.map((o) => <span key={o.serviceId}><b>{naira(o.price)}</b> {o.label.toLowerCase()}</span>)
+          ? set.options.map((o) => <span key={o.serviceId}><b>{naira(o.price)}</b> {set.sides ? o.label : o.label.toLowerCase()}</span>)
           : <span><b>{naira(set.fromPrice)}</b> per 60-minute session</span>}
       </div>
+      {paperMaskOf(set.photo) && <PaperSwatches value={paper} onPick={onPaper} />}
       {promo && <div className="chs-promo-note">{promo.label}, until {dayParts(promo.until).num} {dayParts(promo.until).mon}</div>}
     </div>
   );
@@ -160,7 +200,7 @@ function Filmstrip({ sets, index, onPick, avail }) {
         return (
           <button type="button" key={s.id} className={`chs-thumb${i === index ? ' on' : ''}`} onClick={() => onPick(i)}
             aria-current={i === index ? 'true' : undefined} style={{ '--thumb-accent': s.accent ?? FALLBACK_ACCENT }}>
-            <span className="chs-thumb-img" style={{ backgroundImage: s.photo ? `url("${s.photo}")` : undefined }} />
+            <span className="chs-thumb-img" style={{ backgroundImage: s.photo ? `url("${s.photo}")` : undefined }}><Paper photo={s.photo} /></span>
             <span className="chs-thumb-name">{s.name}</span>
             <span className="chs-thumb-price">{full ? 'Fully booked' : `${s.options.length > 1 ? 'from ' : ''}${naira(s.fromPrice)}`}</span>
           </button>
@@ -327,6 +367,13 @@ function Money({ value, exact }) {
   return <>{exact ? nairaExact(Math.round(v)) : naira(v)}</>;
 }
 
+/** How a booked line reads: 'Dusk', 'Flip II', 'Flip & Flip II', or 'Set · option'. */
+function lineName(set, opt) {
+  if (!set) return '';
+  if (set.sides) return opt && opt.label === 'Both sides' ? set.sides.join(' & ') : set.name;
+  return set.options.length > 1 && opt ? `${set.name} · ${opt.label}` : set.name;
+}
+
 function priceOf(items, sets, pkg, depositPct) {
   const lines = items.map((it) => {
     const set = sets.find((s) => s.id === it.setId);
@@ -409,6 +456,18 @@ export function StudioBooking() {
 
   const sets = site?.sets ?? [];
   const set = sets[index];
+
+  // The Backdrop's paper colour: moves on every few seconds while the Backdrop is showing, until
+  // the customer taps a colour (and never on its own with reduced motion).
+  const [paper, setPaper] = useState(0);
+  const [paperHeld, setPaperHeld] = useState(false);
+  const showsPaper = Boolean(set && paperMaskOf(set.photo));
+  useEffect(() => {
+    if (!showsPaper || paperHeld || reducedMotion()) return undefined;
+    const t = setInterval(() => setPaper((i) => (i + 1) % PAPER_COLOURS.length), PAPER_SECONDS * 1000);
+    return () => clearInterval(t);
+  }, [showsPaper, paperHeld]);
+  const pickPaper = (i) => { setPaper(i); setPaperHeld(true); };
   const go = useCallback((i) => {
     if (!sets.length) return;
     setIndex((i + sets.length) % sets.length);
@@ -456,7 +515,7 @@ export function StudioBooking() {
   const serviceId = option[set.id] ?? set.options[0].serviceId;
   const opt = set.options.find((o) => o.serviceId === serviceId);
   const daySlots = avail[date]?.[set.id] ?? (avail[date] === null || avail[date] === undefined ? null : []);
-  const inPlan = (iso) => plan.some((p) => p.setId === set.id && new Date(iso) >= new Date(p.startsAt) && new Date(iso) < new Date(plusHours(p.startsAt, p.hours)));
+  const inPlan = (iso) => plan.some((p) => (p.resourceId ?? p.setId) === (set.resourceId ?? set.id) && new Date(iso) >= new Date(p.startsAt) && new Date(iso) < new Date(plusHours(p.startsAt, p.hours)));
   const usable = (i) => daySlots?.[i] && daySlots[i].free && !inPlan(daySlots[i].startsAt) && new Date(daySlots[i].startsAt).getTime() > Date.now();
   const startIdx = daySlots?.findIndex((s) => s.startsAt === start) ?? -1;
   const maxRun = (() => {
@@ -472,7 +531,7 @@ export function StudioBooking() {
     if (startIdx >= 0 && i >= startIdx && i < startIdx + hours) { setStart(null); setHours(1); return; }
     if (usable(i)) { setStart(daySlots[i].startsAt); setHours(1); }
   };
-  const current = start ? { setId: set.id, serviceId, startsAt: start, hours, date } : null;
+  const current = start ? { setId: set.id, resourceId: set.resourceId, serviceId, startsAt: start, hours, date } : null;
   const items = current ? [...plan, current] : plan;
   const price = priceOf(items, sets, site.package, site.depositPct);
   const addCurrent = () => {
@@ -529,7 +588,9 @@ export function StudioBooking() {
               ))}
             </div>
           )}
-          {set.options.length > 1 && <p className="chs-hint">One customer per session: the other side is never sold to someone else.</p>}
+          {set.sides
+            ? <p className="chs-hint">{set.sides.join(' and ')} are the two sides of one set: one customer per session, the other side is never sold to someone else.</p>
+            : set.options.length > 1 && <p className="chs-hint">One customer per session: the other side is never sold to someone else.</p>}
 
           <DayPicker today={site.today} value={date} maxDays={site.maxDaysAhead} setId={set.id} info={dayInfo} onNeed={loadDays}
             onChange={(d) => { setDate(d); setStart(null); setHours(1); }} />
@@ -556,9 +617,9 @@ export function StudioBooking() {
                 const o = s?.options.find((x) => x.serviceId === p.serviceId);
                 return (
                   <li key={`${p.serviceId}-${p.startsAt}`} style={{ '--thumb-accent': s?.accent ?? FALLBACK_ACCENT }}>
-                    <span className="chs-plan-img" style={{ backgroundImage: s?.photo ? `url("${s.photo}")` : undefined }} />
+                    <span className="chs-plan-img" style={{ backgroundImage: s?.photo ? `url("${s.photo}")` : undefined }}><Paper photo={s?.photo} /></span>
                     <span className="chs-plan-text">
-                      <b>{s?.name}{s?.options.length > 1 ? ` · ${o?.label}` : ''}</b>
+                      <b>{lineName(s, o)}</b>
                       <small>{dayParts(p.date).dow} {dayParts(p.date).num} {dayParts(p.date).mon} · {hourLabel(p.startsAt, tz)} – {hourLabel(plusHours(p.startsAt, p.hours), tz)}</small>
                     </span>
                     <span className="chs-plan-amt">{naira((o?.price ?? 0) * p.hours)}</span>
@@ -599,9 +660,9 @@ export function StudioBooking() {
           <ul className="chs-plan compact">
             {price.lines.map((l) => (
               <li key={`${l.serviceId}-${l.startsAt}`} style={{ '--thumb-accent': l.set?.accent ?? FALLBACK_ACCENT }}>
-                <span className="chs-plan-img" style={{ backgroundImage: l.set?.photo ? `url("${l.set.photo}")` : undefined }} />
+                <span className="chs-plan-img" style={{ backgroundImage: l.set?.photo ? `url("${l.set.photo}")` : undefined }}><Paper photo={l.set?.photo} /></span>
                 <span className="chs-plan-text">
-                  <b>{l.set?.name}{l.set?.options.length > 1 ? ` · ${l.opt?.label}` : ''}</b>
+                  <b>{lineName(l.set, l.opt)}</b>
                   <small>{dayParts(l.date).dow} {dayParts(l.date).num} {dayParts(l.date).mon} · {hourLabel(l.startsAt, tz)} – {hourLabel(plusHours(l.startsAt, l.hours), tz)}</small>
                 </span>
                 <span className="chs-plan-amt">{naira(l.amount)}</span>
@@ -633,7 +694,7 @@ export function StudioBooking() {
 
   const count = items.reduce((t, i) => t + i.hours, 0);
   return (
-    <Themed accent={set.accent} photo={set.photo}>
+    <Themed accent={showsPaper ? PAPER_COLOURS[paper].accent : set.accent} photo={set.photo} paper={PAPER_COLOURS[paper].paper}>
       <header className="chs-top">
         <Logo />
         <div className="chs-top-right">
@@ -645,7 +706,7 @@ export function StudioBooking() {
       <main className="chs-stage">
         <section className="chs-hero" {...swipe}>
           <Arch set={set} onPrev={() => go(index - 1)} onNext={() => go(index + 1)} />
-          <Story set={set} promo={site.promo} />
+          <Story set={set} promo={site.promo} paper={paper} onPaper={pickPaper} />
         </section>
         <Filmstrip sets={sets} index={index} onPick={go} avail={avail[date]} />
         <aside className={`chs-side${sheet ? ' open' : ''}`}>
