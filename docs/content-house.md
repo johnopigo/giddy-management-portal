@@ -59,6 +59,8 @@ Promo prices for early customers, valid **until 31 December 2026** (Pricelist â†
 | FLIP2 | Flip II (Set No. 08) | 15,000 |
 | FLIPBOTH | Flip & Flip II (both sides) | 25,000 |
 | BACKDROP1 | Backdrop | 20,000 |
+| XMAS_IND | Christmas Shoot Â· Individual (Set No. 10) | 30,000 |
+| XMAS_GRP | Christmas Shoot Â· Group (up to 5) (Set No. 10) | 40,000 |
 
 - **Flip and Flip II** (renamed from the Duo on 19 Dec 2026) are the two sides of one set: Flip is the sandstone wall with lit cut-outs, Flip II the black panelled wall. All three ways of selling it share one booking space, so two different customers can never hold the two sides in the same hour. On the public page each side is its own set (Set No. 07 and 08), and both offer "Both sides". Receipts issued before the rename still say Duo.
 - **Backdrop**: the paper comes in **Pink, Red, White and Nude**. On the public page the paper slowly changes through the four colours (customers can tap a colour to keep it; with "reduce motion" it does not change by itself). The colour layer uses `backdrop-paper.png`, a mask of just the paper in `backdrop.jpg`; if you replace the photo, the colours stop until a new mask is made. One Backdrop is set up. Add more with **Pricelist â†’ Add set** (each needs a code, e.g. BACKDROP2).
@@ -67,7 +69,7 @@ Promo prices for early customers, valid **until 31 December 2026** (Pricelist â†
 
 ## Public booking page
 
-Link to send customers: **`https://oralifestyle.ng/studio`** (it opens the Content Haus page). Staff find it at the top of the left menu under **Booking pages (public)**, with a button to open it and one to copy it. Add `?set=dusk` (or russet, moss, halo, ivory, nook, flip, flip-ii, backdrop) to open on a set.
+Link to send customers: **`https://oralifestyle.ng/studio`** (it opens the Content Haus page). Staff find it at the top of the left menu under **Booking pages (public)**, with a button to open it and one to copy it. Add `?set=dusk` (or russet, moss, halo, ivory, nook, flip, flip-ii, backdrop, christmas-shoot) to open on a set.
 
 ![Choose a set](screenshots/content-haus-booking/01-desktop-choose-set.jpg)
 

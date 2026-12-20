@@ -45,9 +45,13 @@ test('the page lists the sets with photos, colours and promo prices; Flip and Fl
   site = r.body;
   assert.deepEqual(site.sets.map((s) => [s.number, s.name, s.fromPrice]), [
     [1, 'The Russet', 25000], [2, 'The Moss', 20000], [3, 'Dusk', 25000], [4, 'Halo', 20000], [5, 'The Ivory', 20000],
-    [6, 'The Nook', 20000], [7, 'Flip', 15000], [8, 'Flip II', 15000], [9, 'Backdrop', 20000]]);
+    [6, 'The Nook', 20000], [7, 'Flip', 15000], [8, 'Flip II', 15000], [9, 'Backdrop', 20000], [10, 'Christmas Shoot', 30000]]);
   assert.deepEqual(set('Flip').options.map((o) => [o.label, o.price]), [['Flip only', 15000], ['Both sides', 25000]]);
   assert.deepEqual(set('Flip II').options.map((o) => [o.label, o.price]), [['Flip II only', 15000], ['Both sides', 25000]]);
+  assert.deepEqual(set('Christmas Shoot').options.map((o) => [o.label, o.price]), [['Individual', 30000], ['Group (up to 5)', 40000]]);
+  assert.equal(set('Christmas Shoot').sides, undefined, 'Christmas Shoot is one booth with two tiers, not two sides');
+  assert.equal(set('Christmas Shoot').photo, '/content-haus/sets/christmas-shoot.jpg');
+  assert.equal(set('Christmas Shoot').accent, '#8c2329');
   assert.equal(svc('Flip', 'Both sides'), svc('Flip II', 'Both sides'), 'both sides is one way of selling, offered on each side');
   assert.equal(set('Flip').resourceId, set('Flip II').resourceId, 'one space');
   assert.deepEqual(set('Flip II').sides, ['Flip', 'Flip II']);
@@ -154,6 +158,24 @@ test('Flip and Flip II: one side ₦15,000 or both ₦25,000, and never two cust
   const flipII = await book([{ serviceId: svc('Flip II'), startsAt: at(D, '16:00'), hours: 1 }]);
   assert.equal(flipII.status, 201, 'Flip II is sold on its own too');
   assert.equal(flipII.body.total, 15000);
+});
+
+test('Christmas Shoot: Individual ₦30,000 or Group up to 5 ₦40,000 on one independent booth', async () => {
+  const ind = await book([{ serviceId: svc('Christmas Shoot', 'Individual'), startsAt: at(D, '11:00'), hours: 1 }]);
+  assert.equal(ind.status, 201, JSON.stringify(ind.body));
+  assert.equal(ind.body.total, 30000);
+  assert.equal(ind.body.deposit, 22500);
+
+  const clash = await book([{ serviceId: svc('Christmas Shoot', 'Group (up to 5)'), startsAt: at(D, '11:00'), hours: 1 }]);
+  assert.equal(clash.status, 409, 'Individual and Group share the Christmas Shoot booth');
+
+  const moss = await book([{ serviceId: svc('The Moss'), startsAt: at(D, '11:00'), hours: 1 }]);
+  assert.equal(moss.status, 201, 'Christmas Shoot is independent of The Moss');
+
+  const grp = await book([{ serviceId: svc('Christmas Shoot', 'Group (up to 5)'), startsAt: at(D, '12:00'), hours: 1 }]);
+  assert.equal(grp.status, 201, JSON.stringify(grp.body));
+  assert.equal(grp.body.total, 40000);
+  assert.equal(grp.body.deposit, 30000);
 });
 
 test('two or more sets held for the same hours get the 5% multi-set package', async () => {
