@@ -427,3 +427,23 @@
 @media (prefers-reduced-motion: reduce) {
   .chs, .chs *, .chs *::before, .chs *::after { animation: none !important; transition: none !important; }
 }
+
+/* Booking several sets at once: ticks on the sets already in the booking, the "same time" shortcut,
+   and the note that a set was kept when the customer moved on. */
+.chs-thumb-check {
+  position: absolute; right: 4px; top: 4px; z-index: 2; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: #fff; background: var(--thumb-accent);
+  box-shadow: 0 0 0 2px #fff; animation: chs-rise 0.3s ease;
+}
+.chs-same {
+  display: grid; gap: 2px; width: 100%; margin-top: 10px; padding: 10px 12px; text-align: left; cursor: pointer;
+  font: inherit; color: var(--ink); background: color-mix(in srgb, var(--accent) 9%, #fff);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 12px;
+}
+.chs-same b { font-size: 13.5px; }
+.chs-same span { font-size: 12.5px; color: var(--ink-2); }
+.chs-same:hover { border-style: solid; }
+.chs-notice {
+  margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45;
+  background: #e6f2e4; color: #24502a; animation: chs-rise 0.3s ease;
+}

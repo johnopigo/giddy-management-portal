@@ -167,6 +167,32 @@ test('two or more sets held for the same hours get the 5% multi-set package', as
   assert.equal(r.body.deposit, 35625);
 });
 
+test('separate sets on different days and times in one booking: one deposit, every set held, one sale at the desk', async () => {
+  const D2 = day(5);
+  const r = await book([
+    { serviceId: svc('Halo'), startsAt: at(D, '08:00'), hours: 1 },
+    { serviceId: svc('Backdrop'), startsAt: at(D2, '13:00'), hours: 2 },
+    { serviceId: svc('Flip', 'Both sides'), startsAt: at(D2, '10:00'), hours: 1 },
+  ]);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const total = Number(set('Halo').options[0].price) + 2 * Number(set('Backdrop').options[0].price) + 25000;
+  assert.equal(r.body.total, total);
+  assert.equal(r.body.discount, 0, 'different hours: no multi-set package');
+  assert.equal(r.body.deposit, Math.ceil(total * 0.75));
+  const takenOn = async (date, name) => (await pub.get(`/${slug}/studio/availability?date=${date}`)).body.sets[set(name).id]
+    .filter((x) => !x.free).map((x) => new Date(x.startsAt).toISOString());
+  assert.ok((await takenOn(D, 'Halo')).includes(new Date(at(D, '08:00')).toISOString()));
+  assert.ok((await takenOn(D2, 'Backdrop')).includes(new Date(at(D2, '14:00')).toISOString()));
+  assert.ok((await takenOn(D2, 'Flip II')).includes(new Date(at(D2, '10:00')).toISOString()), 'both sides held');
+  const s = await pay(r.body);
+  assert.equal(s.items.length, 3);
+  assert.equal(Number(s.paid), r.body.deposit, 'one payment covers every set');
+  assert.equal(Number(s.balanceDue), total - r.body.deposit);
+  const sale = (await desk.api.get(`${U()}/sales`)).body.find((x) => x.sale_number === r.body.saleNumber);
+  const detail = (await desk.api.get(`${U()}/sales/${sale.id}`)).body;
+  assert.equal(Number(detail.deposit_due), r.body.deposit);
+});
+
 test('all or nothing: a clash on one set books none of them', async () => {
   const before = (await desk.api.get(`${U()}/sales`)).body.length;
   const r = await book([

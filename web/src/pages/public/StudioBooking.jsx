@@ -5,8 +5,9 @@ import { addDays, localDate, localTime } from '../../lib/time.js';
 import './studio.css';
 
 // The ORÄ Content Haus public booking page: pick a set (the whole page takes on its photo and
-// colour), a day and a run of 60-minute sessions, add more sets if you like, and pay the deposit
-// through Paystack. The studio takes the balance on the day.
+// colour), a day and a run of 60-minute sessions, add more sets if you like (each at its own day and
+// time, or all at the same hours for the package price), and pay one deposit for the lot through
+// Paystack. The studio takes the balance on the day.
 
 const TZ = 'Africa/Lagos';
 const FALLBACK_ACCENT = '#8a6a3a';
@@ -33,6 +34,8 @@ const dayParts = (date) => {
     long: d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }),
   };
 };
+/** The most sets and times one online booking can hold (the server allows the same). */
+const MAX_ITEMS = 12;
 const plusHours = (iso, h) => new Date(new Date(iso).getTime() + h * 3600_000).toISOString();
 
 // The Backdrop's paper comes in four colours. Its photo has a mask of just the paper, so the page
@@ -186,7 +189,7 @@ function Story({ set, promo, paper, onPaper }) {
   );
 }
 
-function Filmstrip({ sets, index, onPick, avail }) {
+function Filmstrip({ sets, index, onPick, avail, chosen }) {
   const strip = useRef(null);
   useEffect(() => {
     const el = strip.current?.querySelector('.on');
@@ -197,10 +200,14 @@ function Filmstrip({ sets, index, onPick, avail }) {
       {sets.map((s, i) => {
         const day = avail?.[s.id];
         const full = day && day.every((x) => !x.free);
+        const n = chosen?.get(s.id) ?? 0;
         return (
           <button type="button" key={s.id} className={`chs-thumb${i === index ? ' on' : ''}`} onClick={() => onPick(i)}
             aria-current={i === index ? 'true' : undefined} style={{ '--thumb-accent': s.accent ?? FALLBACK_ACCENT }}>
-            <span className="chs-thumb-img" style={{ backgroundImage: s.photo ? `url("${s.photo}")` : undefined }}><Paper photo={s.photo} /></span>
+            <span className="chs-thumb-img" style={{ backgroundImage: s.photo ? `url("${s.photo}")` : undefined }}>
+              <Paper photo={s.photo} />
+              {n > 0 && <span className="chs-thumb-check" aria-label={`${n} in your booking`}>✓{n > 1 ? ` ${n}` : ''}</span>}
+            </span>
             <span className="chs-thumb-name">{s.name}</span>
             <span className="chs-thumb-price">{full ? 'Fully booked' : `${s.options.length > 1 ? 'from ' : ''}${naira(s.fromPrice)}`}</span>
           </button>
@@ -409,7 +416,15 @@ export function StudioBooking() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState(null);
   const [sheet, setSheet] = useState(false);
+  const [notice, setNotice] = useState(null);
   const navigate = useNavigate();
+  // The time picked on the set showing now, kept for go(): moving to another set keeps it in the booking.
+  const currentRef = useRef(null);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const t = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   useEffect(() => {
     api.get(`/api/public/${slug}/studio${params.get('unit') ? `?unitId=${params.get('unit')}` : ''}`)
@@ -470,10 +485,18 @@ export function StudioBooking() {
   const pickPaper = (i) => { setPaper(i); setPaperHeld(true); };
   const go = useCallback((i) => {
     if (!sets.length) return;
-    setIndex((i + sets.length) % sets.length);
+    const next = (i + sets.length) % sets.length;
+    if (next === index) return;
+    // A time already picked on this set stays in the booking when the customer moves to another set.
+    const keep = currentRef.current;
+    if (keep) {
+      setPlan((p) => [...p, keep]);
+      setNotice(keep);
+    }
+    setIndex(next);
     setStart(null);
     setHours(1);
-  }, [sets.length]);
+  }, [sets.length, index]);
 
   // Arrow keys move between sets (not while typing).
   useEffect(() => {
@@ -532,14 +555,41 @@ export function StudioBooking() {
     if (usable(i)) { setStart(daySlots[i].startsAt); setHours(1); }
   };
   const current = start ? { setId: set.id, resourceId: set.resourceId, serviceId, startsAt: start, hours, date } : null;
+  currentRef.current = plan.length < MAX_ITEMS ? current : null;
   const items = current ? [...plan, current] : plan;
   const price = priceOf(items, sets, site.package, site.depositPct);
+  const full = items.length >= MAX_ITEMS;
   const addCurrent = () => {
-    if (!current) return;
+    if (!current || full) return;
     setPlan((p) => [...p, current]);
+    setNotice(current);
     setStart(null);
     setHours(1);
+    // On phones the sets are behind the booking sheet: close it so the next set can be chosen.
+    setSheet(false);
   };
+  // Sets in the booking, with how many times each (for the ticks on the set photos).
+  const chosen = new Map();
+  for (const it of items) chosen.set(it.setId, (chosen.get(it.setId) ?? 0) + 1);
+  // "Same time as ..." : the hours of the last set added, when this set is free then too.
+  const last = plan[plan.length - 1];
+  const same = (() => {
+    if (current || full || !last || last.setId === set.id || last.date !== date || !daySlots) return null;
+    const i = daySlots.findIndex((x) => x.startsAt === last.startsAt);
+    if (i < 0 || last.hours > (opt?.maxHours ?? 11)) return null;
+    for (let k = 0; k < last.hours; k += 1) if (!usable(i + k)) return null;
+    const s = sets.find((x) => x.id === last.setId);
+    return { startsAt: last.startsAt, hours: last.hours, name: lineName(s, s?.options.find((o) => o.serviceId === last.serviceId)) };
+  })();
+  const samePackage = Boolean(same && site.package && plan.every((p) => p.startsAt === same.startsAt && p.hours === same.hours)
+    && new Set([...plan.map((p) => p.serviceId), serviceId]).size >= site.package.minSets);
+  const noticeText = (() => {
+    if (!notice) return null;
+    const s = sets.find((x) => x.id === notice.setId);
+    const o = s?.options.find((x) => x.serviceId === notice.serviceId);
+    const d = dayParts(notice.date);
+    return `${lineName(s, o)}, ${d.dow} ${d.num} ${d.mon} ${hourLabel(notice.startsAt, tz)} – ${hourLabel(plusHours(notice.startsAt, notice.hours), tz)}, is in your booking.`;
+  })();
   const remove = (k) => setPlan((p) => p.filter((_, i) => i !== k));
 
   const submit = async (e) => {
@@ -609,6 +659,12 @@ export function StudioBooking() {
           {current
             ? <p className="chs-picked">{summaryLine}</p>
             : <p className="chs-hint">Tap a start time. Tap a later time to book several sessions in a row.</p>}
+          {same && (
+            <button type="button" className="chs-same" onClick={() => { setStart(same.startsAt); setHours(same.hours); }}>
+              <b>Same time as {same.name}</b>
+              <span>{hourLabel(same.startsAt, tz)} – {hourLabel(plusHours(same.startsAt, same.hours), tz)}{samePackage ? ` · ${site.package.discountPct}% package price` : ''}</span>
+            </button>
+          )}
 
           {plan.length > 0 && (
             <ul className="chs-plan" aria-label="Your booking">
@@ -630,7 +686,10 @@ export function StudioBooking() {
             </ul>
           )}
 
-          {site.package && <p className="chs-fine">Booking {site.package.minSets}+ sets for the same hours? You get {site.package.discountPct}% off.</p>}
+          <p className="chs-fine">
+            Want more than one set? Pick a time here, then choose another set: each set can have its own day and time, and you pay one deposit for all of them.
+            {site.package && ` Booking ${site.package.minSets}+ sets for the same hours? You get ${site.package.discountPct}% off.`}
+          </p>
          </div>
          <div className="chs-card-foot">
           {items.length > 0 && (
@@ -641,12 +700,14 @@ export function StudioBooking() {
               <div className="chs-row muted"><span>Balance at the studio</span><span><Money value={price.balance} exact /></span></div>
             </div>
           )}
+          {noticeText && <div className="chs-notice" role="status">✓ {noticeText} Choose another set or time, or continue.</div>}
+          {full && <p className="chs-hint">That is the most one online booking can hold ({MAX_ITEMS}). For more, please chat with us.</p>}
           {formError && <div className="chs-error" role="alert">{formError.message}</div>}
           <div className="chs-actions">
-            <button type="button" className="chs-btn ghost" disabled={!current} onClick={addCurrent}
+            <button type="button" className="chs-btn ghost" disabled={!current || full} onClick={addCurrent}
               title="Keep this and choose another set or time">＋ Add another set</button>
             <button type="button" className="chs-btn" disabled={items.length === 0} onClick={() => { setFormError(null); setStep('details'); setSheet(true); }}>
-              Continue
+              {items.length > 1 ? `Continue · ${new Set(items.map((i) => i.setId)).size > 1 ? `${new Set(items.map((i) => i.setId)).size} sets` : `${items.length} times`}` : 'Continue'}
             </button>
           </div>
          </div>
@@ -708,7 +769,7 @@ export function StudioBooking() {
           <Arch set={set} onPrev={() => go(index - 1)} onNext={() => go(index + 1)} />
           <Story set={set} promo={site.promo} paper={paper} onPaper={pickPaper} />
         </section>
-        <Filmstrip sets={sets} index={index} onPick={go} avail={avail[date]} />
+        <Filmstrip sets={sets} index={index} onPick={go} avail={avail[date]} chosen={chosen} />
         <aside className={`chs-side${sheet ? ' open' : ''}`}>
           <button type="button" className="chs-sheet-bar" onClick={() => setSheet(!sheet)} aria-expanded={sheet}>
             <span className="chs-grip" aria-hidden="true" />
