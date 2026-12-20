@@ -50,6 +50,7 @@ function PublicLinks({ me }) {
   const origin = window.location.origin;
   const links = [
     { key: 'studio', label: 'Content Haus booking page', href: `${origin}/studio`, show: true },
+    { key: 'chat', label: 'Content Haus chat (for ads)', href: `${origin}/chat`, show: true },
     { key: 'all', label: 'All booking pages', href: `${origin}/book/${slug}`, show: true },
   ].filter((l) => l.show);
   const copy = async (l) => {
