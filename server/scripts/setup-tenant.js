@@ -2,7 +2,7 @@
 // partner's first user. Each person gets a random one-time password that must be changed at the
 // first sign-in; nothing is printed except those passwords, once. Refuses to run if a tenant exists.
 //
-//   npm run setup-tenant -w server -- --name "Giddy Luxury Apartments" \
+//   npm run setup-tenant -w server -- --name "ORA Lifestyle and Hospitality Ltd." \
 //     --owner "Jane Doe <owner@example.com>" --it "Sam IT <it@example.com>" --partner "Spa Partner <spa@example.com>"
 import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
