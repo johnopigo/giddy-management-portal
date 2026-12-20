@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { resetDatabase, signIn, app, request, closePools, PASSWORD } from './helpers.js';
+import { resetDatabase, signIn, app, request, closePools, PASSWORD, ownerQuery } from './helpers.js';
 import { config } from '../src/config.js';
 
 let seeded;
@@ -159,10 +159,44 @@ test('the Owner can hide a unit until it launches; it then disappears for everyo
   const fnb = seeded.units.FNB;
   assert.ok(fnb, 'seeded F&B unit');
   assert.equal((await owner.put(`/api/org/business-units/${fnb}/visibility`, { visible: false })).status, 200);
-  const it = await signIn('it@test.local');
-  assert.equal((await it.put(`/api/org/business-units/${fnb}/visibility`, { visible: true })).status, 404, 'only the Owner decides');
+  const partner = await signIn('partner@test.local');
+  assert.equal((await partner.put(`/api/org/business-units/${fnb}/visibility`, { visible: true })).status, 404, 'only the Owner and IT decide');
   const units = (await owner.get('/api/org')).body.businessUnits.map((u) => u.id);
   assert.ok(!units.includes(fnb));
   assert.ok((await owner.get('/api/org?includeHidden=1')).body.businessUnits.some((u) => u.id === fnb && !u.portal_visible));
   assert.equal((await owner.put(`/api/org/business-units/${fnb}/visibility`, { visible: true })).status, 200);
+});
+
+test('the Owner can switch on a unit that has no on/off row yet, and see its online booking switch', async () => {
+  const owner = await signIn('owner@test.local');
+  const apt = seeded.units.APARTMENTS;
+  await ownerQuery('DELETE FROM portal_unit_visibility WHERE business_unit_id = $1', [apt]);
+  const before = (await owner.get('/api/org?includeHidden=1')).body.businessUnits.find((u) => u.id === apt);
+  assert.equal(typeof before.online_enabled, 'boolean');
+  const partner = await signIn('partner@test.local');
+  assert.equal((await partner.put(`/api/org/business-units/${apt}/visibility`, { visible: true })).status, 404, 'still only the Owner and IT');
+  const on = await owner.put(`/api/org/business-units/${apt}/visibility`, { visible: true });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal(on.body.visible, true);
+  assert.ok((await owner.get('/api/org')).body.businessUnits.some((u) => u.id === apt && u.portal_visible));
+});
+
+test('the IT Administrator sees every unit and can use both switches; online booking of the partnership Spa stays with its partner', async () => {
+  const it = await signIn('it@test.local');
+  const { APARTMENTS: apt, SPA: spa } = seeded.units;
+  const units = (await it.get('/api/org?includeHidden=1')).body.businessUnits;
+  assert.equal(units.length, Object.keys(seeded.units).length, 'IT sees hidden units too');
+  assert.equal(units.find((u) => u.id === apt).can_set_online, true);
+  assert.equal(units.find((u) => u.id === spa).can_set_online, false);
+  assert.equal((await it.put(`/api/org/business-units/${apt}/visibility`, { visible: false })).status, 200);
+  assert.equal((await it.put(`/api/org/business-units/${apt}/visibility`, { visible: true })).status, 200);
+  const on = await it.put(`/api/org/business-units/${apt}/online-booking`, { enabled: true });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal((await it.get('/api/org?includeHidden=1')).body.businessUnits.find((u) => u.id === apt).online_enabled, true);
+  assert.equal((await it.put(`/api/org/business-units/${spa}/online-booking`, { enabled: true })).status, 404);
+  const partner = await signIn('partner@test.local');
+  assert.equal((await partner.put(`/api/org/business-units/${spa}/online-booking`, { enabled: true })).status, 200);
+  assert.equal((await partner.put(`/api/org/business-units/${apt}/online-booking`, { enabled: false })).status, 404);
+  assert.equal((await it.get(`/api/org/business-units/${apt}/settings`)).body.length ?? 0, 0, 'IT still reads no unit settings');
+  await it.put(`/api/org/business-units/${apt}/online-booking`, { enabled: false });
 });

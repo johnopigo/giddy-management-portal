@@ -7,8 +7,9 @@ import { UNIT_TYPE_LABELS, unitAccess } from '../lib/permissions.js';
 
 export function OrganisationPage() {
   const { me, refresh } = useSession();
-  const isOwner = me.assignments.some((a) => a.role_code === 'SYSTEM_OWNER' && a.status === 'active');
-  const org = useLoad(() => api.get(isOwner ? '/api/org?includeHidden=1' : '/api/org'), [isOwner]);
+  // The System Owner and the IT Administrator switch businesses on and off.
+  const canSwitch = me.assignments.some((a) => ['SYSTEM_OWNER', 'IT_ADMIN'].includes(a.role_code) && a.status === 'active');
+  const org = useLoad(() => api.get(canSwitch ? '/api/org?includeHidden=1' : '/api/org'), [canSwitch]);
   const [selected, setSelected] = useState(null);
   const [visibilityError, setVisibilityError] = useState(null);
   const [savingId, setSavingId] = useState(null);
@@ -26,28 +27,54 @@ export function OrganisationPage() {
     } catch (err) { setVisibilityError(err); }
     finally { setSavingId(null); }
   };
+  const changeOnline = async (unit, on) => {
+    setSavingId(unit.id);
+    setVisibilityError(null);
+    try {
+      await api.put(`/api/org/business-units/${unit.id}/online-booking`, { enabled: on });
+      await org.reload();
+    } catch (err) { setVisibilityError(err); }
+    finally { setSavingId(null); }
+  };
 
   return (
     <>
-      <PageHeader title="Organisation" subtitle="Business units, departments and unit settings." />
-      {isOwner && <section className="card" style={{ marginBottom: 20 }}>
-        <h2>Business unit visibility</h2>
-        <p className="muted small">Switch units on as they begin trading. Hidden units are excluded from the operational portal, reports and new public bookings. Their records, permissions and settings are preserved.</p>
+      <PageHeader title="Organisation" subtitle="Switch businesses on and off, departments and unit settings." />
+      {canSwitch && <section className="card" id="business-switches" style={{ marginBottom: 20 }}>
+        <h2>Switch businesses on and off</h2>
+        <p className="muted small">
+          <strong>In the portal</strong> turns a business on or off for the whole system: when it is off, staff do not see it,
+          it is left out of reports and guests cannot book it. Its records, permissions and settings are kept.{' '}
+          <strong>Online booking</strong> only decides whether guests can book and pay for it on the public booking page.
+          A business needs both switched on to take online bookings.
+        </p>
         <ErrorNote error={visibilityError} />
-        {businessUnits.map((unit) => <div key={unit.id} className="row spread" style={{ padding: '10px 0', borderBottom: '1px solid var(--border, #e5e7eb)' }}>
-          <span><strong>{unit.name}</strong><span className="muted small" style={{ display: 'block' }}>{unit.portal_visible ? 'Visible in portal' : 'Hidden until launch'}</span></span>
-          <label className="row" style={{ gap: 8 }}>
-            <input type="checkbox" checked={unit.portal_visible} disabled={savingId !== null} onChange={(e) => changeVisibility(unit, e.target.checked)} aria-label={`Show ${unit.name} in portal`} />
-            {unit.portal_visible ? 'On' : 'Off'}
-          </label>
-        </div>)}
+        {businessUnits.map((unit) => {
+          const canSetOnline = unit.portal_visible && unit.can_set_online;
+          return <div key={unit.id} className="row spread" style={{ padding: '10px 0', borderBottom: '1px solid var(--border, #e5e7eb)', flexWrap: 'wrap', gap: 12 }}>
+            <span><strong>{unit.name}</strong><span className="muted small" style={{ display: 'block' }}>
+              {!unit.portal_visible ? 'Off: hidden from staff, reports and guests'
+                : unit.online_enabled ? 'On, and taking online bookings' : 'On in the portal; online booking is off'}
+            </span></span>
+            <span className="row" style={{ gap: 20 }}>
+              <label className="row" style={{ gap: 8, flexDirection: 'row', alignItems: 'center', margin: 0 }}>
+                <input type="checkbox" checked={unit.portal_visible} disabled={savingId !== null} onChange={(e) => changeVisibility(unit, e.target.checked)} aria-label={`${unit.name} in the portal`} />
+                In the portal: {unit.portal_visible ? 'On' : 'Off'}
+              </label>
+              <label className="row" style={{ gap: 8, flexDirection: 'row', alignItems: 'center', margin: 0 }} title={unit.portal_visible ? (canSetOnline ? '' : "This unit's own team sets this.") : 'Switch it on in the portal first.'}>
+                <input type="checkbox" checked={unit.portal_visible && unit.online_enabled} disabled={savingId !== null || !canSetOnline} onChange={(e) => changeOnline(unit, e.target.checked)} aria-label={`${unit.name} online booking`} />
+                Online booking: {unit.portal_visible && unit.online_enabled ? 'On' : 'Off'}
+              </label>
+            </span>
+          </div>;
+        })}
       </section>}
       {me.user.public_slug && (
         <div className="card">
           <strong>Online booking page:</strong>{' '}
           <a href={`/book/${me.user.public_slug}`} target="_blank" rel="noreferrer">{window.location.origin}/book/{me.user.public_slug}</a>
-          <p className="muted small">Guests book rooms, Spa treatments and Studio hire there. Each unit appears once its managers set
-            <code> online.enabled</code> to <code>true</code> in its settings below; <code>online.deposit_pct</code>,
+          <p className="muted small">Guests book rooms, Spa treatments and Studio hire there. Each unit appears once its
+            Online booking switch is on (above, or <code>online.enabled</code> set to <code>true</code> in its settings below); <code>online.deposit_pct</code>,
             <code> online.hold_minutes</code> and <code>online.cancel_hours</code> set the deposit, how long an unpaid booking is held,
             and how late guests may cancel online. Limits against bookings that are never paid: <code>online.max_open_per_guest</code>
             (unpaid bookings one guest or address may have open), <code>online.max_unpaid_holds</code> (unpaid holds a unit keeps at
