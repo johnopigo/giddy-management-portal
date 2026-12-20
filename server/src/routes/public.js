@@ -29,7 +29,11 @@ const roomBooking = z.object({
   adults: z.int().min(1).max(20).default(1), children: z.int().min(0).max(20).default(0),
   notes: z.string().trim().max(1000).nullish(), guest: guestSchema,
 });
-const slotQuery = z.object({ serviceId: z.uuid(), date: z.iso.date(), slots: z.coerce.number().int().min(1).max(48).optional() });
+const slotQuery = z.object({ serviceId: z.uuid(), date: z.iso.date(), slots: z.coerce.number().int().min(1).max(48).optional(), resourceId: z.uuid().optional() });
+const studioCheckout = z.object({
+  items: z.array(z.object({ serviceId: z.uuid(), resourceId: z.uuid(), startsAt: z.iso.datetime({ offset: true }), slots: z.int().min(1).max(48) })).min(1).max(8),
+  guest: guestSchema, notes: z.string().trim().max(1000).nullish(),
+});
 const appointmentBooking = z.object({
   serviceId: z.uuid(), startsAt: z.iso.datetime({ offset: true }), slots: z.int().min(1).max(48).nullish(),
   notes: z.string().trim().max(1000).nullish(), guest: guestSchema,
@@ -169,6 +173,7 @@ const attemptOf = async (c, bookingId, reference) =>
  * is kept on record and flagged for a refund.
  */
 async function confirmPayment(c, bookingId, reference, result) {
+  await sweep(c);
   const o = (await c.query('SELECT * FROM online_booking WHERE id = $1 FOR UPDATE', [bookingId])).rows[0];
   if (!o || o.payment_status === 'not_needed') return o;
   if (o.payment_status === 'paid') {
@@ -194,10 +199,18 @@ async function confirmPayment(c, bookingId, reference, result) {
       `Reference ${reference}: the amount paid does not match the deposit due.`, null]);
     return o;
   }
+  await c.query('SELECT web.lock_checkout_appointments($1)', [o.id]);
+  const items = (await c.query(
+    `SELECT a.id, a.status, a.hold_expires_at, i.amount_due,
+            bk.expected_total(a.id) - bk.bill_paid(b.id) AS balance_due
+       FROM online_booking_item i JOIN appointment a ON a.id = i.appointment_id
+       JOIN appointment_bill b ON b.appointment_id = a.id
+      WHERE i.online_booking_id = $1 ORDER BY a.id`, [o.id])).rows;
   const live = o.reservation_id
     ? (await c.query(`SELECT r.status = 'confirmed' AS live, r.booking_ref, f.id AS folio_id FROM reservation r JOIN folio f ON f.reservation_id = r.id WHERE r.id = $1`, [o.reservation_id])).rows[0]
     : (await c.query(`SELECT a.status = 'booked' AS live, a.booking_ref FROM appointment a WHERE a.id = $1`, [o.appointment_id])).rows[0];
-  if (!live.live) {
+  if (!live.live || (items.length && (o.payment_status === 'expired' || items.some((i) => i.status !== 'booked'
+    || new Date(i.hold_expires_at) < new Date() || Number(i.balance_due) < Number(i.amount_due))))) {
     await c.query(`UPDATE online_booking SET payment_status = 'paid', paid_at = now(),
                      gateway_data = gateway_data || jsonb_build_object('late', true, 'paid_reference', $2::text) WHERE id = $1`, [o.id, reference]);
     await c.query('SELECT web.notify($1, $2, $3, $4)', [o.business_unit_id, 'Late online payment: refund due',
@@ -206,6 +219,11 @@ async function confirmPayment(c, bookingId, reference, result) {
   }
   if (o.reservation_id) {
     await c.query(`SELECT apt.folio_post($1, 'payment', 'Online payment (Paystack)', $2, 'card', $3)`, [live.folio_id, o.amount_due, reference]);
+  } else if (items.length) {
+    for (const item of items) {
+      if (Number(item.amount_due) > 0) await c.query(`SELECT bk.bill_post($1, 'payment', 'Online studio payment (Paystack)', $2, 'card', $3)`,
+        [item.id, item.amount_due, reference]);
+    }
   } else {
     await c.query(`SELECT bk.bill_post($1, 'payment', 'Online deposit (Paystack)', $2, 'card', $3)`, [o.appointment_id, o.amount_due, reference]);
   }
@@ -286,7 +304,7 @@ export function publicRoutes() {
   // ---------------- a guest's own booking (by secret link) ----------------
   const summary = async (c, bookingId) => {
     const o = (await c.query(
-      `SELECT o.id, o.amount_due, o.currency, o.payment_status, o.paid_at, o.cancel_requested_at, o.payment_reference,
+      `SELECT o.id, o.amount_due, o.currency, o.payment_status, o.paid_at, o.cancel_requested_at, o.payment_reference, o.gateway_data,
               bu.name AS unit_name, bu.unit_type, bu.time_zone, o.guest_name,
               r.booking_ref AS res_ref, r.status AS res_status, r.check_in, r.check_out, r.hold_expires_at AS res_hold,
               (SELECT string_agg(t.name, ', ') FROM reservation_room rr JOIN room_type t ON t.id = rr.room_type_id WHERE rr.reservation_id = r.id) AS room_types,
@@ -298,18 +316,28 @@ export function publicRoutes() {
          LEFT JOIN reservation r ON r.id = o.reservation_id
          LEFT JOIN appointment a ON a.id = o.appointment_id LEFT JOIN bookable_service s ON s.id = a.service_id
         WHERE o.id = $1`, [bookingId])).rows[0];
-    const kind = o.res_ref ? 'stay' : 'appointment';
-    const status = o.res_status ?? o.appt_status;
+    const items = (await c.query(
+      `SELECT a.booking_ref, a.status, a.starts_at, a.ends_at, s.name AS service_name, i.amount_due,
+              (SELECT string_agg(r.name, ', ' ORDER BY r.name) FROM appointment_resource ar
+                 JOIN bookable_resource r ON r.id = ar.resource_id WHERE ar.appointment_id = a.id AND r.kind = 'booth') AS booth_name
+         FROM online_booking_item i JOIN appointment a ON a.id = i.appointment_id
+         JOIN bookable_service s ON s.id = a.service_id WHERE i.online_booking_id = $1 ORDER BY a.starts_at, a.booking_ref`, [bookingId])).rows;
+    const kind = items.length ? 'studio_cart' : o.res_ref ? 'stay' : 'appointment';
+    const status = items.length ? (items.every((i) => i.status === 'cancelled') ? 'cancelled'
+      : items.some((i) => ['booked', 'checked_in'].includes(i.status)) ? 'booked' : o.appt_status) : o.res_status ?? o.appt_status;
     const active = ['confirmed', 'booked'].includes(status);
-    const hoursLeft = Number(o.hours_left);
+    const hoursLeft = items.length ? Math.min(...items.map((i) => (new Date(i.starts_at) - Date.now()) / 3600_000)) : Number(o.hours_left);
     const paidSomething = o.payment_status === 'paid';
     return {
       kind, unitName: o.unit_name, unitType: o.unit_type, timeZone: o.time_zone, guestName: o.guest_name,
       bookingRef: o.res_ref ?? o.appt_ref, status, roomTypes: o.room_types, checkIn: o.check_in_text, checkOut: o.check_out_text,
       serviceName: o.service_name, startsAt: o.starts_at, endsAt: o.ends_at,
+      ...(items.length ? { items: items.map((i) => ({ bookingRef: i.booking_ref, status: i.status, startsAt: i.starts_at,
+        endsAt: i.ends_at, serviceName: i.service_name, boothName: i.booth_name, amount: Number(i.amount_due) })) } : {}),
       amountDue: Number(o.amount_due), currency: o.currency, paymentStatus: o.payment_status, paidAt: o.paid_at,
+      paymentNeedsReview: Boolean(o.gateway_data?.late),
       holdExpiresAt: o.res_hold ?? o.appt_hold, cancelRequestedAt: o.cancel_requested_at, cancelHours: Number(o.cancel_hours ?? 24),
-      canPay: active && o.payment_status === 'pending',
+      canPay: active && o.payment_status === 'pending' && (!items.length || items.every((i) => i.status === 'booked')),
       canCancel: active && !paidSomething && (o.payment_status === 'pending' || hoursLeft >= Number(o.cancel_hours ?? 24)),
       canRequestCancel: active && paidSomething && !o.cancel_requested_at,
     };
@@ -328,7 +356,7 @@ export function publicRoutes() {
       return (await c.query('SELECT * FROM online_booking WHERE id = $1', [t.booking_id])).rows[0];
     });
     // Checked while pending, and after payment too (a second payment page may also have been paid).
-    if (['pending', 'paid'].includes(row.payment_status) && row.gateway_data?.paid_reference !== reference) {
+    if (['pending', 'paid', 'expired'].includes(row.payment_status) && row.gateway_data?.paid_reference !== reference) {
       const result = await gateway().verify(reference, row);
       await withContext(ctx(req, t), (c) => confirmPayment(c, t.booking_id, reference, result));
     }
@@ -346,11 +374,15 @@ export function publicRoutes() {
   router.post('/manage/:token/cancel', writes, async (req, res) => {
     const t = await resolveToken(req);
     const result = await withContext(ctx(req, t), async (c) => {
-      const s = await summary(c, t.booking_id);
       const o = (await c.query('SELECT * FROM online_booking WHERE id = $1 FOR UPDATE', [t.booking_id])).rows[0];
+      const s = await summary(c, t.booking_id);
       if (s.canCancel) {
         if (o.reservation_id) await c.query(`SELECT apt.cancel($1, 'cancelled', 'Cancelled online by the guest')`, [o.reservation_id]);
-        else await c.query(`SELECT bk.cancel($1, 'cancelled', 'Cancelled online by the guest', false)`, [o.appointment_id]);
+        else {
+          const ids = (await c.query(`SELECT id FROM appointment WHERE status = 'booked' AND (id = $1 OR id IN
+            (SELECT appointment_id FROM online_booking_item WHERE online_booking_id = $2)) ORDER BY id`, [o.appointment_id, o.id])).rows;
+          for (const a of ids) await c.query(`SELECT bk.cancel($1, 'cancelled', 'Cancelled online by the guest', false)`, [a.id]);
+        }
         if (o.payment_status === 'pending') await c.query(`UPDATE online_booking SET payment_status = 'expired' WHERE id = $1`, [o.id]);
         await c.query('SELECT web.notify($1, $2, $3, $4)', [o.business_unit_id, 'Online booking cancelled by the guest', s.bookingRef, null]);
         return 'cancelled';
@@ -442,6 +474,13 @@ export function publicRoutes() {
         `SELECT s.id, s.name, s.description, s.mode, s.duration_min, s.min_slots, s.max_slots, s.price, s.deposit_pct
            FROM bookable_service s WHERE s.business_unit_id = $1 AND s.is_active AND s.online_bookable
             AND EXISTS (SELECT 1 FROM service_resource sr WHERE sr.service_id = s.id) ORDER BY s.name`, [unit.id])).rows;
+      if (unit.unit_type === 'content_studio') {
+        const booths = (await c.query(`SELECT sr.service_id, r.id, r.name, sr.role FROM service_resource sr
+          JOIN bookable_resource r ON r.id = sr.resource_id JOIN bookable_service s ON s.id = sr.service_id
+          WHERE r.business_unit_id = $1 AND r.kind = 'booth' AND r.is_active AND s.is_active AND s.online_bookable
+          ORDER BY r.name`, [unit.id])).rows;
+        for (const s of services) s.booths = booths.filter((b) => b.service_id === s.id).map((b) => ({ id: b.id, name: b.name }));
+      }
       return { unit: { id: unit.id, name: unit.name, unitType: unit.unit_type, timeZone: unit.time_zone }, services };
     }));
   });
@@ -451,11 +490,18 @@ export function publicRoutes() {
     const { unitId } = parse(unitParams, req.params);
     const q = parse(slotQuery, req.query);
     res.json(await withContext(ctx(req, t), async (c) => {
-      await enabled(c, unitId);
+      const unit = await enabled(c, unitId);
       const ok = (await c.query('SELECT 1 FROM bookable_service WHERE id = $1 AND business_unit_id = $2 AND online_bookable AND is_active', [q.serviceId, unitId])).rows[0];
       if (!ok) throw notFound('That service cannot be booked online.');
       await sweep(c);
-      return (await c.query(`SELECT starts_at, ends_at FROM bk.availability($1, $2, $3, '{}')`, [q.serviceId, q.date, q.slots ?? null])).rows;
+      const preferred = q.resourceId ? await boothPreference(c, unit, q.serviceId, q.resourceId) : {};
+      const rows = (await c.query(`SELECT starts_at, ends_at FROM bk.availability($1, $2, $3, $4)`,
+        [q.serviceId, q.date, q.slots ?? null, JSON.stringify(preferred)])).rows;
+      if (q.resourceId) {
+        const total = Number((await c.query(`SELECT bk.gross(business_unit_id, price * $2) AS total FROM bookable_service WHERE id = $1`, [q.serviceId, q.slots ?? 1])).rows[0].total);
+        for (const row of rows) row.total = total;
+      }
+      return rows;
     }));
   });
 
@@ -487,5 +533,67 @@ export function publicRoutes() {
     res.status(201).json({ token: made.token, bookingRef: made.bookingRef, amount: made.amount, paymentUrl });
   });
 
+  router.post('/:slug/units/:unitId/studio-checkout', writes, async (req, res) => {
+    const t = await resolveSlug(req);
+    const { unitId } = parse(unitParams, req.params);
+    const b = parse(studioCheckout, req.body);
+    const made = await withContext(ctx(req, t), async (c) => {
+      const unit = await enabled(c, unitId);
+      if (unit.unit_type !== 'content_studio') throw badRequest('This checkout is for studio booths only.');
+      await sweep(c);
+      // Serialize this unit's cart creation and lock all candidate resources in one order,
+      // including candidates for other roles. Opposite cart orders cannot deadlock.
+      const selections = [];
+      for (const item of b.items) {
+        const preferred = await boothPreference(c, unit, item.serviceId, item.resourceId);
+        await checkAhead(c, unit.id, item.startsAt);
+        selections.push({ ...item, preferred });
+      }
+      await c.query('SELECT web.lock_studio_resources($1, $2)', [unit.id, b.items.map((i) => i.serviceId)]);
+      // Count this as one checkout, with at most eight appointments. Existing guest/unit
+      // checkout limits still apply, including free bookings.
+      await checkLimits(c, req, unit.id, b.guest, false);
+      const { customerId, differ } = await findOrCreateCustomer(c, b.guest);
+      const appointments = [];
+      for (const item of selections) {
+        const id = (await c.query(`SELECT bk.book($1, $2, $3, $4, 'online', $5, $6) AS id`,
+          [item.serviceId, customerId, item.startsAt, item.slots, b.notes ?? null, JSON.stringify(item.preferred)])).rows[0].id;
+        appointments.push((await c.query(`SELECT id, booking_ref, bk.gross(business_unit_id, price) AS amount FROM appointment WHERE id = $1`, [id])).rows[0]);
+      }
+      const amount = appointments.reduce((sum, a) => sum + Math.round(Number(a.amount) * 100), 0) / 100;
+      if (amount > 0) await checkLimits(c, req, unit.id, b.guest, true);
+      const hold = Number(await setting(c, unit.id, 'online.hold_minutes', 15));
+      const rec = await recordBooking(c, req, { unitId: unit.id, appointmentId: appointments[0].id, customerId, differ, guest: b.guest, amount, holdMinutes: hold });
+      for (const a of appointments) await c.query(`INSERT INTO online_booking_item
+        (tenant_id, business_unit_id, online_booking_id, appointment_id, amount_due)
+        VALUES (sec.current_tenant_id(), $1, $2, $3, $4)`, [unit.id, rec.id, a.id, a.amount]);
+      await c.query('SELECT web.set_hold($1, $2)', [rec.id, amount > 0 ? hold : null]);
+      if (amount === 0) await c.query('SELECT web.notify($1, $2, $3, $4)',
+        [unit.id, 'New online booking', `${appointments.map((a) => a.booking_ref).join(', ')}: no payment needed.${differ ? CHECK_DETAILS : ''}`, `/appointments/${unit.id}/${appointments[0].id}`]);
+      return { ...rec, amount, bookingRef: appointments[0].booking_ref };
+    });
+    // The appointments are committed before contacting the provider. If it is
+    // temporarily down, keep the guest's private link so they can retry payment
+    // on the existing checkout instead of creating duplicate bookings.
+    let paymentUrl = null;
+    if (made.amount > 0) {
+      try { paymentUrl = await startPayment(req, t, made.id, made.token); }
+      catch { /* The manage page offers Pay again while the holds remain live. */ }
+    }
+    res.status(201).json({ token: made.token, bookingRef: made.bookingRef, amount: made.amount, paymentUrl });
+  });
+
   return router;
+}
+
+// The public selector may choose a booth, never staff or a resource from another
+// service/unit. Its configured role is used instead of assuming the role's name.
+async function boothPreference(c, unit, serviceId, resourceId) {
+  if (unit.unit_type !== 'content_studio') throw badRequest('Booth selection is available for the studio only.');
+  const row = (await c.query(`SELECT sr.role FROM service_resource sr
+    JOIN bookable_resource r ON r.id = sr.resource_id JOIN bookable_service s ON s.id = sr.service_id
+    WHERE sr.service_id = $1 AND r.id = $2 AND r.business_unit_id = $3 AND r.kind = 'booth' AND r.is_active
+      AND s.mode = 'slot' AND s.is_active AND s.online_bookable`, [serviceId, resourceId, unit.id])).rows[0];
+  if (!row) throw notFound('That booth cannot be booked for this service.');
+  return { [row.role]: resourceId };
 }

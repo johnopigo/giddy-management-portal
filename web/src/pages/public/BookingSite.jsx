@@ -4,7 +4,7 @@ import { api } from '../../lib/api.js';
 import { useLoad } from '../../lib/useLoad.js';
 import { ErrorNote } from '../../components/ui.jsx';
 import { formatMoney } from '../../components/UnitPicker.jsx';
-import { addDays, formatDuration, localTime, longDate, todayIn } from '../../lib/time.js';
+import { addDays, formatDuration, localDate, localTime, longDate, todayIn } from '../../lib/time.js';
 
 // The public booking site: no login. Guests book a stay, a Spa treatment or Studio hire,
 // pay the deposit, and come back to their booking through the private link they are given.
@@ -189,6 +189,7 @@ function Appointment() {
 
   if (!data.data) return <><Brand name={site.data?.name} slug={slug} /><ErrorNote error={data.error} /></>;
   const unit = data.data.unit;
+  if (unit.unitType === 'content_studio') return <StudioBooking key={`${slug}/${unitId}`} slug={slug} site={site.data} unit={unit} services={data.data.services} />;
   const price = service ? Number(service.price) * n : 0;
   const deposit = service ? Math.round(price * Number(service.deposit_pct)) / 100 : 0;
 
@@ -267,6 +268,111 @@ const STATUS_COPY = {
   cancelled: 'Cancelled', no_show: 'Missed',
 };
 
+function StudioBooking({ slug, site, unit, services }) {
+  const [serviceId, setServiceId] = useState('');
+  const [resourceId, setResourceId] = useState('');
+  const [date, setDate] = useState(todayIn(unit.timeZone));
+  const [slots, setSlots] = useState(1);
+  const [time, setTime] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [guest, setGuest] = useState({ fullName: '', phone: '', email: '' });
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [times, setTimes] = useState({ loading: false, data: [], error: null });
+  const [refresh, setRefresh] = useState(0);
+  const finish = useFinish();
+  const service = services.find((s) => s.id === serviceId);
+  const booth = service?.booths.find((b) => b.id === resourceId);
+  const base = `/api/public/${slug}/units/${unit.id}`;
+  useEffect(() => {
+    let live = true;
+    setTime(null);
+    setTimes({ loading: Boolean(resourceId), data: [], error: null });
+    if (resourceId) api.get(`${base}/availability?serviceId=${serviceId}&resourceId=${resourceId}&date=${date}&slots=${slots}`)
+      .then((data) => { if (live) setTimes({ loading: false, data, error: null }); })
+      .catch((error) => { if (live) setTimes({ loading: false, data: [], error }); });
+    return () => { live = false; };
+  }, [base, serviceId, resourceId, date, slots, refresh]);
+
+  const total = cart.reduce((sum, i) => sum + Math.round(i.total * 100), 0) / 100;
+  const add = () => {
+    if (!time || busy) return;
+    setError(null);
+    if (cart.length >= 8) { setError(new Error('You can book up to eight booth sessions per checkout.')); return; }
+    if (cart.some((i) => i.resourceId === resourceId && new Date(i.startsAt) < new Date(time.ends_at) && new Date(time.starts_at) < new Date(i.endsAt))) {
+      setError(new Error('This booth is already in your booking at that time. Choose a different booth or time.')); return;
+    }
+    setCart((items) => [...items, { serviceId, resourceId, slots, startsAt: time.starts_at, endsAt: time.ends_at,
+      date, total: Number(time.total), name: service.name, boothName: booth.name }]);
+    setTime(null);
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy || !cart.length) return;
+    setBusy(true); setError(null);
+    try {
+      const result = await api.post(`${base}/studio-checkout`, {
+        items: cart.map(({ serviceId, resourceId, slots, startsAt }) => ({ serviceId, resourceId, slots, startsAt })), guest, notes: notes || null,
+      });
+      finish(result);
+    } catch (err) {
+      setError(err);
+      setRefresh((r) => r + 1);
+    } finally { setBusy(false); }
+  };
+  return <>
+    <Brand name={site?.name} slug={slug} /><TestBanner gateway={site?.gateway} />
+    <h1>Book studio booths</h1>
+    <p>Choose each booth and its time, then pay for all your selections together. You can book different booths at the same time.</p>
+    <fieldset disabled={busy} className="studio-selection">
+      <legend>Choose a booth session</legend>
+      <div className="choice-grid">{services.filter((s) => s.mode === 'slot' && s.booths?.length).map((s) => <button type="button" key={s.id}
+        className={`card choice ${serviceId === s.id ? 'active' : ''}`} aria-pressed={serviceId === s.id}
+        onClick={() => { setServiceId(s.id); setResourceId(''); setSlots(s.min_slots); setTime(null); }}>
+        <h2>{s.name}</h2><p>{s.description}</p><p>{formatMoney(s.price)} per {formatDuration(s.duration_min)} + service charge and VAT</p>
+      </button>)}</div>
+      {!services.some((s) => s.mode === 'slot' && s.booths?.length) && <p>No booths are available for online booking yet. Please call us.</p>}
+      {service && <section className="card">
+        <div className="row wrap">
+          <label>Booth<select value={resourceId} onChange={(e) => { setResourceId(e.target.value); setTime(null); }}>
+            <option value="">Choose a booth</option>{service.booths.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select></label>
+          <label>Day<input type="date" min={todayIn(unit.timeZone)} value={date} onChange={(e) => { if (e.target.value) { setDate(e.target.value); setTime(null); } }} /></label>
+          <label>How long<select value={slots} onChange={(e) => { setSlots(Number(e.target.value)); setTime(null); }}>
+            {Array.from({ length: service.max_slots - service.min_slots + 1 }, (_, i) => service.min_slots + i).map((n) => <option key={n} value={n}>{formatDuration(n * service.duration_min)}</option>)}
+          </select></label>
+        </div>
+        <ErrorNote error={times.error} />
+        {times.loading && <p role="status">Checking availability…</p>}
+        {resourceId && !times.loading && !times.error && times.data.length === 0 && <p>No times available for this booth. Try another day or duration.</p>}
+        <div className="slot-grid">{!times.loading && times.data.map((t) => <button type="button" key={t.starts_at}
+          className={`slot-chip ${time?.starts_at === t.starts_at ? 'active' : ''}`} aria-pressed={time?.starts_at === t.starts_at}
+          onClick={() => setTime(t)}>{localTime(t.starts_at, unit.timeZone)}</button>)}</div>
+        {time && <p>{booth?.name}: {formatMoney(time.total)} including service charge and VAT.</p>}
+        <button type="button" className="secondary" disabled={!time || cart.length >= 8} onClick={add}>Add booth to booking</button>
+      </section>}
+    </fieldset>
+    <section className="card" aria-label="Your booth booking">
+      <h2>Your booth booking ({cart.length})</h2>
+      {cart.length === 0 && <p>Add a booth session above to get started.</p>}
+      {cart.map((i, index) => <div className="studio-cart-item" key={`${i.resourceId}/${i.startsAt}`}>
+        <div><strong>{i.boothName}</strong><p>{i.name} — {longDate(i.date)}, {localTime(i.startsAt, unit.timeZone)}–{localTime(i.endsAt, unit.timeZone)}</p></div>
+        <strong>{formatMoney(i.total)}</strong><button type="button" className="link" disabled={busy} aria-label={`Remove ${i.boothName}`}
+          onClick={() => setCart((items) => items.filter((_, n) => n !== index))}>Remove</button>
+      </div>)}
+      {cart.length > 0 && <><p><strong>Total: {formatMoney(total)}</strong> including service charge and VAT. Pay in full to confirm all booths.</p>
+        <p className="muted small">Times and prices are checked again at checkout. If any booth is no longer available, no bookings are made.</p>
+        <form className="form-grid" onSubmit={submit}>
+          <GuestFields guest={guest} setGuest={setGuest} />
+          <label className="full">Anything we should know?<input value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} /></label>
+          <button className="primary" disabled={busy}>{busy ? 'Creating your booking…' : total > 0 ? `Continue to pay ${formatMoney(total)}` : 'Confirm booth booking'}</button>
+        </form></>}
+      <ErrorNote error={error} />
+    </section>
+  </>;
+}
+
 function Manage() {
   const { token } = useParams();
   const [params] = useSearchParams();
@@ -299,17 +405,21 @@ function Manage() {
       <Brand name={b.unitName} />
       <section className="card">
         <p className="muted small">Booking {b.bookingRef} · {b.guestName}</p>
-        <h1>{pending ? 'Almost done: pay to confirm' : b.status === 'cancelled' ? 'Booking cancelled' : 'Your booking is confirmed'}</h1>
+        <h1>{b.paymentNeedsReview ? 'Payment received: please contact us' : pending ? 'Almost done: pay to confirm' : b.status === 'cancelled' ? 'Booking cancelled' : 'Your booking is confirmed'}</h1>
         {b.kind === 'stay'
           ? <p><strong>{b.roomTypes}</strong><br />{longDate(b.checkIn)} to {longDate(b.checkOut)}</p>
+          : b.kind === 'studio_cart' ? <ul>{b.items.map((i) => <li key={i.bookingRef}><strong>{i.boothName} — {i.serviceName}</strong><br />
+            {longDate(localDate(i.startsAt, tz))}, {localTime(i.startsAt, tz)}–{localTime(i.endsAt, tz)}
+            <br />{i.bookingRef} · {STATUS_COPY[i.status] ?? i.status} · {formatMoney(i.amount)}</li>)}</ul>
           : <p><strong>{b.serviceName}</strong><br />{longDate(b.startsAt.slice(0, 10))}, {localTime(b.startsAt, tz)}–{localTime(b.endsAt, tz)}</p>}
         <p>{b.unitName} · Status: <strong>{STATUS_COPY[b.status] ?? b.status}</strong></p>
-        {b.paymentStatus === 'paid' && <p className="success">Deposit of {formatMoney(b.amountDue)} received. Thank you.</p>}
-        {b.paymentStatus === 'not_needed' && b.status !== 'cancelled' && <p className="muted">No deposit needed: pay on the day.</p>}
+        {b.paymentNeedsReview && <p className="notice">Your payment arrived after a booking was released or changed. Please contact us to arrange a refund or a new booking. This payment has not confirmed your booths.</p>}
+        {b.paymentStatus === 'paid' && !b.paymentNeedsReview && <p className="success">{b.kind === 'studio_cart' ? 'Full payment' : 'Deposit'} of {formatMoney(b.amountDue)} received. Thank you.</p>}
+        {b.paymentStatus === 'not_needed' && b.status !== 'cancelled' && <p className="muted">{b.kind === 'studio_cart' ? 'No payment needed for these booth sessions.' : 'No deposit needed: pay on the day.'}</p>}
         {b.paymentStatus === 'expired' && <p className="muted">This booking was released because the deposit was not paid in time.</p>}
         {pending && (
           <>
-            <p className="notice">We are holding this for you until {localTime(b.holdExpiresAt, tz)}. Pay the deposit of <strong>{formatMoney(b.amountDue)}</strong> to confirm.</p>
+            <p className="notice">We are holding this for you until {localTime(b.holdExpiresAt, tz)}. Pay {b.kind === 'studio_cart' ? 'the total' : 'the deposit'} of <strong>{formatMoney(b.amountDue)}</strong> to confirm.</p>
             <button className="primary" disabled={busy} onClick={() => act(async () => finish(await api.post(`/api/public/manage/${token}/pay`)))}>Pay {formatMoney(b.amountDue)}</button>
           </>
         )}
