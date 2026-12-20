@@ -23,7 +23,6 @@ function BookingRoutes() {
     { path: 'manage/:token', element: <Manage /> },
     { path: 'pay/:reference', element: <TestPayment /> },
     { path: 'pos-paid/:reference', element: <PosPaid /> },
-    { path: ':slug', element: <Home /> },
     { path: ':slug/stay', element: <Stay /> },
     { path: ':slug/u/:unitId', element: <Appointment /> },
     { path: '*', element: <div className="card"><h1>Booking</h1><p className="muted">Use the booking link you were given.</p></div> },
@@ -58,29 +57,6 @@ function TestBanner({ gateway }) {
 function useSite() {
   const { slug } = useParams();
   return { slug, site: useLoad(() => api.get(`/api/public/${slug}`), [slug]) };
-}
-
-function Home() {
-  const { slug, site } = useSite();
-  if (!site.data) return <ErrorNote error={site.error} />;
-  return (
-    <>
-      <Brand name={site.data.name} slug={slug} />
-      <TestBanner gateway={site.data.gateway} />
-      <h1>What would you like to book?</h1>
-      {site.data.units.length === 0 && <p className="muted">Online booking is not open at the moment. Please call us.</p>}
-      <div className="choice-grid">
-        {site.data.units.map((u) => (
-          <Link key={u.id} className="card choice" to={u.unit_type === 'apartments' ? `/book/${slug}/stay?unit=${u.id}`
-            : u.unit_type === 'content_studio' ? `/book/${slug}/studio?unit=${u.id}` : `/book/${slug}/u/${u.id}`}>
-            <h2>{UNIT_COPY[u.unit_type]?.[0] ?? u.name}</h2>
-            <p className="muted">{u.name} · {UNIT_COPY[u.unit_type]?.[1]}</p>
-            <span className="link">Book →</span>
-          </Link>
-        ))}
-      </div>
-    </>
-  );
 }
 
 function GuestFields({ guest, setGuest }) {
