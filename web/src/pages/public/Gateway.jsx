@@ -27,7 +27,7 @@ const SERVICES = [
     key: 'apartments',
     type: 'apartments',
     tab: 'Apartments',
-    name: 'ORA Luxury Apartments',
+    name: 'ORÄ Luxury Apartments',
     photo: '/gateway/apartments.jpg',
     accent: '#93703a',
     title: ['Stay a little longer.', 'Live a little better.'],
