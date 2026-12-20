@@ -1,5 +1,5 @@
 // The ORÄ Content Haus public booking page: the real sets at their promo prices, 60-minute sessions
-// from 9am to 5pm, several sessions and sets in one booking, Flip and Flip II (one side or both,
+// from 9am to 6pm, several sessions and sets in one booking, Flip and Flip II (one side or both,
 // never two customers in the same hour), a 75% deposit through Paystack, the balance at the studio's point of
 // sale, unpaid holds released, and limits on unpaid bookings.
 import { test, before, after } from 'node:test';
@@ -67,20 +67,20 @@ test('the page lists the sets with photos, colours and promo prices; Flip and Fl
   assert.equal((await pub.get('/_site')).body.slug, slug, 'the short link /studio finds the page');
 });
 
-test('every set has eight 60-minute sessions, 9am to 5pm (the last starts at 4pm)', async () => {
+test('every set has nine 60-minute sessions, 9am to 6pm (the last starts at 5pm)', async () => {
   const a = (await pub.get(`/${slug}/studio/availability?date=${D}`)).body;
   for (const s of site.sets) {
-    assert.equal(a.sets[s.id].length, 8, s.name);
+    assert.equal(a.sets[s.id].length, 9, s.name);
     assert.equal(new Date(a.sets[s.id][0].startsAt).toISOString(), new Date(at(D, '09:00')).toISOString());
-    assert.equal(new Date(a.sets[s.id][7].startsAt).toISOString(), new Date(at(D, '16:00')).toISOString());
+    assert.equal(new Date(a.sets[s.id][8].startsAt).toISOString(), new Date(at(D, '17:00')).toISOString());
     assert.ok(a.sets[s.id].every((x) => x.free));
   }
-  assert.deepEqual((await pub.get(`/${slug}/studio`)).body.hours, { opens: '09:00', closes: '17:00' });
-  assert.ok(set('Halo').options.every((o) => o.maxHours === 8), 'a run is at most the eight sessions of a day');
-  const late = await book([{ serviceId: svc('Halo'), startsAt: at(D, '16:00'), hours: 2 }]);
-  assert.equal(late.status, 409, 'nothing runs past 5pm');
+  assert.deepEqual((await pub.get(`/${slug}/studio`)).body.hours, { opens: '09:00', closes: '18:00' });
+  assert.ok(set('Halo').options.every((o) => o.maxHours === 9), 'a run is at most the nine sessions of a day');
+  const late = await book([{ serviceId: svc('Halo'), startsAt: at(D, '17:00'), hours: 2 }]);
+  assert.equal(late.status, 409, 'nothing runs past 6pm');
   assert.match(late.body.error, /Halo/);
-  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '17:00'), hours: 1 }])).status, 409, 'or starts at 5pm');
+  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '18:00'), hours: 1 }])).status, 409, 'or starts at 6pm');
   assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '08:00'), hours: 1 }])).status, 409, 'or starts before 9am');
 });
 
@@ -88,14 +88,14 @@ test('the day picker gets the free sessions of every set for a week or a month',
   const r = await pub.get(`/${slug}/studio/days?from=${D}&days=7`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(Object.keys(r.body.days), Array.from({ length: 7 }, (_, i) => day(4 + i)));
-  for (const s of site.sets) assert.equal(r.body.days[D][s.id], 8, s.name);
+  for (const s of site.sets) assert.equal(r.body.days[D][s.id], 9, s.name);
   assert.equal((await pub.get(`/${slug}/studio/days?from=${D}&days=43`)).status, 400, 'at most six weeks at a time');
   const F = day(30);
-  const g = await book([{ serviceId: svc('Halo'), startsAt: at(F, '09:00'), hours: 8 }]);
+  const g = await book([{ serviceId: svc('Halo'), startsAt: at(F, '09:00'), hours: 9 }]);
   assert.equal(g.status, 201, JSON.stringify(g.body));
   const after = (await pub.get(`/${slug}/studio/days?from=${F}&days=1`)).body.days[F];
   assert.equal(after[set('Halo').id], 0, 'a fully booked day shows no free sessions');
-  assert.equal(after[set('Dusk').id], 8);
+  assert.equal(after[set('Dusk').id], 9);
 });
 
 let first;
