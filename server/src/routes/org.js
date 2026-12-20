@@ -28,6 +28,7 @@ const departmentSchema = z.object({
 const settingSchema = z.object({ value: z.json() });
 const settingParams = z.object({ id: z.uuid(), key: z.string().regex(/^[a-z][a-z0-9_.]{1,63}$/) });
 const visibilitySchema = z.object({ visible: z.boolean() });
+const onlineSchema = z.object({ enabled: z.boolean() });
 
 export function orgRoutes() {
   const router = Router();
@@ -38,14 +39,10 @@ export function orgRoutes() {
       businessUnits: (await c.query(
         `SELECT bu.id, bu.legal_entity_id, bu.code, bu.name, bu.unit_type, bu.management_model, bu.currency_code, bu.time_zone,
                 bu.is_active, bu.row_version, coalesce(pv.visible, bu.unit_type = 'content_studio') AS portal_visible,
-                coalesce((SELECT s.value = 'true'::jsonb FROM business_unit_setting s
-                           WHERE s.business_unit_id = bu.id AND s.key = 'online.enabled'), false) AS online_enabled
+                sec.unit_online_enabled(bu.id) AS online_enabled, sec.can_set_unit_online(bu.id) AS can_set_online
            FROM business_unit bu LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
           WHERE coalesce(pv.visible, bu.unit_type = 'content_studio') OR (
-            $1::boolean AND EXISTS (
-            SELECT 1 FROM user_role_assignment a JOIN role r ON r.id = a.role_id
-            WHERE a.user_id = sec.current_user_id() AND a.status = 'active' AND r.code = 'SYSTEM_OWNER'
-          )) ORDER BY bu.name`, [req.query.includeHidden === '1'])).rows,
+            $1::boolean AND sec.can_switch_units()) ORDER BY bu.name`, [req.query.includeHidden === '1'])).rows,
       branches: (await c.query('SELECT id, name, address, is_active FROM branch ORDER BY name')).rows,
       departments: (await c.query(
         'SELECT id, business_unit_id, branch_id, name, kind, is_active FROM department ORDER BY name')).rows,
@@ -53,7 +50,7 @@ export function orgRoutes() {
     res.json(data);
   });
 
-  // Only the System Owner switches a unit on or off, independently of operations and RLS scope.
+  // Only the System Owner and the IT Administrator switch a unit on or off, independently of operations and RLS scope.
   // A unit with no row yet gets one here, so the switch works for every unit.
   router.put('/business-units/:id/visibility', async (req, res) => {
     const { id } = parse(uuidParam, req.params);
@@ -63,8 +60,7 @@ export function orgRoutes() {
         `INSERT INTO portal_unit_visibility (business_unit_id, tenant_id, visible)
          SELECT bu.id, bu.tenant_id, $2 FROM business_unit bu
           WHERE bu.id = $1 AND bu.tenant_id = sec.current_tenant_id()
-            AND EXISTS (SELECT 1 FROM user_role_assignment a JOIN role r ON r.id = a.role_id
-              WHERE a.user_id = sec.current_user_id() AND a.status = 'active' AND r.code = 'SYSTEM_OWNER')
+            AND sec.can_switch_units()
          ON CONFLICT (business_unit_id) DO UPDATE SET visible = EXCLUDED.visible, updated_at = now()
          RETURNING business_unit_id, visible`, [id, visible]);
       if (result.rows[0]) await c.query(`SELECT sec.audit_event('portal_visibility_changed', 'business_unit', $1::text, NULL, $2::jsonb)`, [id, JSON.stringify({ visible })]);
@@ -72,6 +68,17 @@ export function orgRoutes() {
     });
     if (!row) throw notFound('Business unit not found or you are not authorised to change its visibility.');
     res.json(row);
+  });
+
+  // The unit's online booking switch (online.enabled): its own configuration team, or the IT Administrator
+  // for an owner-managed unit. The database function checks who may.
+  router.put('/business-units/:id/online-booking', async (req, res) => {
+    const { id } = parse(uuidParam, req.params);
+    const { enabled } = parse(onlineSchema, req.body);
+    const ok = await req.db(async (c) => (await c.query('SELECT sec.can_set_unit_online($1) AS ok', [id])).rows[0].ok);
+    if (!ok) throw notFound('Business unit not found or you are not authorised to change its online booking.');
+    await req.db((c) => c.query('SELECT sec.set_unit_online($1, $2)', [id, enabled]));
+    res.json({ business_unit_id: id, online_enabled: enabled });
   });
 
   router.post('/legal-entities', async (req, res) => {

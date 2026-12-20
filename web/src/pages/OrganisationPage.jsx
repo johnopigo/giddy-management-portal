@@ -7,8 +7,9 @@ import { UNIT_TYPE_LABELS, unitAccess } from '../lib/permissions.js';
 
 export function OrganisationPage() {
   const { me, refresh } = useSession();
-  const isOwner = me.assignments.some((a) => a.role_code === 'SYSTEM_OWNER' && a.status === 'active');
-  const org = useLoad(() => api.get(isOwner ? '/api/org?includeHidden=1' : '/api/org'), [isOwner]);
+  // The System Owner and the IT Administrator switch businesses on and off.
+  const canSwitch = me.assignments.some((a) => ['SYSTEM_OWNER', 'IT_ADMIN'].includes(a.role_code) && a.status === 'active');
+  const org = useLoad(() => api.get(canSwitch ? '/api/org?includeHidden=1' : '/api/org'), [canSwitch]);
   const [selected, setSelected] = useState(null);
   const [visibilityError, setVisibilityError] = useState(null);
   const [savingId, setSavingId] = useState(null);
@@ -30,7 +31,7 @@ export function OrganisationPage() {
     setSavingId(unit.id);
     setVisibilityError(null);
     try {
-      await api.put(`/api/org/business-units/${unit.id}/settings/online.enabled`, { value: on });
+      await api.put(`/api/org/business-units/${unit.id}/online-booking`, { enabled: on });
       await org.reload();
     } catch (err) { setVisibilityError(err); }
     finally { setSavingId(null); }
@@ -39,7 +40,7 @@ export function OrganisationPage() {
   return (
     <>
       <PageHeader title="Organisation" subtitle="Switch businesses on and off, departments and unit settings." />
-      {isOwner && <section className="card" id="business-switches" style={{ marginBottom: 20 }}>
+      {canSwitch && <section className="card" id="business-switches" style={{ marginBottom: 20 }}>
         <h2>Switch businesses on and off</h2>
         <p className="muted small">
           <strong>In the portal</strong> turns a business on or off for the whole system: when it is off, staff do not see it,
@@ -49,7 +50,7 @@ export function OrganisationPage() {
         </p>
         <ErrorNote error={visibilityError} />
         {businessUnits.map((unit) => {
-          const canSetOnline = unit.portal_visible && unitAccess(me, unit.id, 'CFG') === 'write';
+          const canSetOnline = unit.portal_visible && unit.can_set_online;
           return <div key={unit.id} className="row spread" style={{ padding: '10px 0', borderBottom: '1px solid var(--border, #e5e7eb)', flexWrap: 'wrap', gap: 12 }}>
             <span><strong>{unit.name}</strong><span className="muted small" style={{ display: 'block' }}>
               {!unit.portal_visible ? 'Off: hidden from staff, reports and guests'
