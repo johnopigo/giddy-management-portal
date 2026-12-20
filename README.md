@@ -55,6 +55,16 @@ once its managers set `online.enabled` to `true` in its settings. For real payme
 to `<your API address>/api/public/paystack/webhook`. Without a key, development uses a built-in test gateway (no money moves)
 when `PAYMENTS_TEST_MODE=true` (set in `.env.example`; refused in production).
 
+Studio customers can choose up to eight booth sessions (including separate booths at the same time),
+with a service, named booth, date and duration for each. One checkout takes full payment for all
+selected sessions, including service charge and VAT, regardless of the service's deposit percentage.
+The booths must be active resources attached to an active, online-bookable slot service. Other
+units retain their existing deposit rules. Each booth has its own appointment and bill; the combined
+payment is allocated to those bills once. If any selection is unavailable the entire checkout rolls
+back. Unpaid cancellations and expired holds release all sessions; paid cancellation requests and
+late payments go to staff for review/refund. Apply migration `015_studio_checkout.sql` before running
+the updated API (`npm run migrate`, or the existing startup migration setting).
+
 ## Tests
 
 ```bash
