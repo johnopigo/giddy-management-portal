@@ -37,7 +37,9 @@ export function orgRoutes() {
       legalEntities: (await c.query('SELECT id, name, tax_id FROM legal_entity ORDER BY name')).rows,
       businessUnits: (await c.query(
         `SELECT bu.id, bu.legal_entity_id, bu.code, bu.name, bu.unit_type, bu.management_model, bu.currency_code, bu.time_zone,
-                bu.is_active, bu.row_version, coalesce(pv.visible, bu.unit_type = 'content_studio') AS portal_visible
+                bu.is_active, bu.row_version, coalesce(pv.visible, bu.unit_type = 'content_studio') AS portal_visible,
+                coalesce((SELECT s.value = 'true'::jsonb FROM business_unit_setting s
+                           WHERE s.business_unit_id = bu.id AND s.key = 'online.enabled'), false) AS online_enabled
            FROM business_unit bu LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
           WHERE coalesce(pv.visible, bu.unit_type = 'content_studio') OR (
             $1::boolean AND EXISTS (
@@ -51,17 +53,20 @@ export function orgRoutes() {
     res.json(data);
   });
 
-  // Only the System Owner controls unit launch visibility, independently of operations and RLS scope.
+  // Only the System Owner switches a unit on or off, independently of operations and RLS scope.
+  // A unit with no row yet gets one here, so the switch works for every unit.
   router.put('/business-units/:id/visibility', async (req, res) => {
     const { id } = parse(uuidParam, req.params);
     const { visible } = parse(visibilitySchema, req.body);
     const row = await req.db(async (c) => {
       const result = await c.query(
-        `UPDATE portal_unit_visibility SET visible = $2, updated_at = now()
-          WHERE business_unit_id = $1 AND tenant_id = sec.current_tenant_id()
+        `INSERT INTO portal_unit_visibility (business_unit_id, tenant_id, visible)
+         SELECT bu.id, bu.tenant_id, $2 FROM business_unit bu
+          WHERE bu.id = $1 AND bu.tenant_id = sec.current_tenant_id()
             AND EXISTS (SELECT 1 FROM user_role_assignment a JOIN role r ON r.id = a.role_id
               WHERE a.user_id = sec.current_user_id() AND a.status = 'active' AND r.code = 'SYSTEM_OWNER')
-          RETURNING business_unit_id, visible`, [id, visible]);
+         ON CONFLICT (business_unit_id) DO UPDATE SET visible = EXCLUDED.visible, updated_at = now()
+         RETURNING business_unit_id, visible`, [id, visible]);
       if (result.rows[0]) await c.query(`SELECT sec.audit_event('portal_visibility_changed', 'business_unit', $1::text, NULL, $2::jsonb)`, [id, JSON.stringify({ visible })]);
       return result.rows[0];
     });

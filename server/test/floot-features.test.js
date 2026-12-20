@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { resetDatabase, signIn, app, request, closePools, PASSWORD } from './helpers.js';
+import { resetDatabase, signIn, app, request, closePools, PASSWORD, ownerQuery } from './helpers.js';
 import { config } from '../src/config.js';
 
 let seeded;
@@ -165,4 +165,18 @@ test('the Owner can hide a unit until it launches; it then disappears for everyo
   assert.ok(!units.includes(fnb));
   assert.ok((await owner.get('/api/org?includeHidden=1')).body.businessUnits.some((u) => u.id === fnb && !u.portal_visible));
   assert.equal((await owner.put(`/api/org/business-units/${fnb}/visibility`, { visible: true })).status, 200);
+});
+
+test('the Owner can switch on a unit that has no on/off row yet, and see its online booking switch', async () => {
+  const owner = await signIn('owner@test.local');
+  const apt = seeded.units.APARTMENTS;
+  await ownerQuery('DELETE FROM portal_unit_visibility WHERE business_unit_id = $1', [apt]);
+  const before = (await owner.get('/api/org?includeHidden=1')).body.businessUnits.find((u) => u.id === apt);
+  assert.equal(typeof before.online_enabled, 'boolean');
+  const it = await signIn('it@test.local');
+  assert.equal((await it.put(`/api/org/business-units/${apt}/visibility`, { visible: true })).status, 404, 'still only the Owner');
+  const on = await owner.put(`/api/org/business-units/${apt}/visibility`, { visible: true });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal(on.body.visible, true);
+  assert.ok((await owner.get('/api/org')).body.businessUnits.some((u) => u.id === apt && u.portal_visible));
 });
