@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { BookingSite } from './pages/public/BookingSite.jsx';
+import { Gateway } from './pages/public/Gateway.jsx';
 import { StudioBooking, StudioBookingStatus, StudioShortLink } from './pages/public/StudioBooking.jsx';
 import { SessionProvider, useSession } from './session.jsx';
 import { Layout } from './components/Layout.jsx';
@@ -94,6 +95,7 @@ export function App() {
       <Route path="/book/:slug/studio" element={<StudioBooking />} />
       <Route path="/book/studio-booking/:token" element={<StudioBookingStatus />} />
       <Route path="/studio" element={<StudioShortLink />} />
+      <Route path="/book/:slug" element={<Gateway />} />
       <Route path="/book/*" element={<BookingSite />} />
       <Route path="*" element={<SessionProvider><Gate /><InstallPrompt /></SessionProvider>} />
     </Routes>
