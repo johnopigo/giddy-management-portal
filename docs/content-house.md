@@ -45,7 +45,7 @@ After the test, refund the ₦200 in the Paystack dashboard, then switch both of
 
 ## Sets and prices
 
-Promo prices for early customers, valid **until 31 December 2026** (Pricelist → Public booking page → Promo ends). One session is 60 minutes; the studio is open 9am to 5pm every day (the last session starts at 4pm).
+Promo prices for early customers, valid **until 31 December 2026** (Pricelist → Public booking page → Promo ends). One session is 60 minutes; the studio is open 9am to 6pm every day (the last session starts at 5pm).
 
 | Code | Set | ₦ per session |
 |---|---|---|

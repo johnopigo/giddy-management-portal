@@ -137,12 +137,12 @@ function Board({ unitId, date, onPick, selected = [], start, hours }) {
   const b = useLoad(() => api.get(`/api/content-house/${unitId}/board?date=${date}`), [unitId, date]);
   if (!b.data) return <ErrorNote error={b.error} />;
   const tz = b.data.timeZone ?? TZ;
-  // Rows run over the opening hours (9am to 5pm by default), widened for any booking outside them.
+  // Rows run over the opening hours (9am to 6pm by default), widened for any booking outside them.
   const hrs = b.data.backgrounds.flatMap((x) => x.hours);
   const booked = b.data.backgrounds.flatMap((x) => x.bookings).filter((x) => localDate(x.from, tz) === date);
   const opens = Math.min(...(hrs.length ? hrs.map((h) => hmToMinutes(h.opens)) : [9 * 60]),
     ...booked.map((x) => Math.floor(hmToMinutes(localTime(x.from, tz)) / 60) * 60));
-  const closes = Math.max(...(hrs.length ? hrs.map((h) => hmToMinutes(h.closes)) : [17 * 60]),
+  const closes = Math.max(...(hrs.length ? hrs.map((h) => hmToMinutes(h.closes)) : [18 * 60]),
     ...booked.map((x) => (localDate(x.to, tz) === date ? Math.ceil(hmToMinutes(localTime(x.to, tz)) / 60) * 60 : 24 * 60)));
   const slots = [];
   for (let m = opens; m < closes; m += 60) slots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);

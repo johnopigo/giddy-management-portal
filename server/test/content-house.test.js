@@ -78,7 +78,7 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   assert.equal(board.backgrounds.length, 9, 'a switched-off background is not sold; Flip and Flip II are one row and Christmas Shoot is one row');
   assert.equal(board.backgrounds.filter((b) => b.name === 'Flip & Flip II').length, 1);
   assert.equal(board.backgrounds.filter((b) => b.name === 'Christmas Shoot').length, 1);
-  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '09:00' && b.hours[0].closes === '17:00'), 'sessions run 9am to 5pm');
+  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '09:00' && b.hours[0].closes === '18:00'), 'sessions run 9am to 6pm');
 });
 
 let single;
