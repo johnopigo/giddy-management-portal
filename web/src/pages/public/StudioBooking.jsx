@@ -638,9 +638,9 @@ export function StudioBooking() {
               ))}
             </div>
           )}
-          {set.sides
-            ? <p className="chs-hint">{set.sides.join(' and ')} are the two sides of one set: one customer per session, the other side is never sold to someone else.</p>
-            : set.options.length > 1 && <p className="chs-hint">One customer per session: the other side is never sold to someone else.</p>}
+          {set.sides && (
+            <p className="chs-hint">{set.sides.join(' and ')} are the two sides of one set: one customer per session, the other side is never sold to someone else.</p>
+          )}
 
           <DayPicker today={site.today} value={date} maxDays={site.maxDaysAhead} setId={set.id} info={dayInfo} onNeed={loadDays}
             onChange={(d) => { setDate(d); setStart(null); setHours(1); }} />

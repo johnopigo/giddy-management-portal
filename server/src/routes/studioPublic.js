@@ -71,7 +71,7 @@ export function studioRoutes(router, writes, h) {
     for (const [resourceId, services] of spaces) {
       const sides = services.filter((s) => !s.whole_set);
       const whole = services.filter((s) => s.whole_set);
-      if (sides.length > 1) {
+      if (sides.length > 1 && whole.length > 0) {
         for (const side of sides) {
           const options = [option(side, `${side.name} only`), ...whole.map((w) => option(w, 'Both sides'))];
           cards.push({
