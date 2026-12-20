@@ -9,6 +9,7 @@ import { hashToken } from '../auth/tokens.js';
 import { config } from '../config.js';
 import { gateway, gatewayName } from '../payments/gateway.js';
 import { studioRoutes } from './studioPublic.js';
+import { chatRoutes } from './chatPublic.js';
 
 // ---------------------------------------------------------------------------------------------
 // Public booking pages. Nothing here needs a login: each request is resolved to a tenant by its
@@ -427,6 +428,9 @@ export function publicRoutes() {
 
   // ---------------- the ORÄ Content Haus booking page ----------------
   studioRoutes(router, writes, { resolveSlug, ctx, setting, findOrCreateCustomer, publicBase, checkAhead, digitsOf });
+
+  // ---------------- the ORÄ Content Haus chat page (ads lead here) ----------------
+  chatRoutes(router, { resolveSlug, ctx, setting });
 
   // ---------------- a tenant's public booking page ----------------
   router.get('/:slug', async (req, res) => {

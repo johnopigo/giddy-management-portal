@@ -612,6 +612,72 @@ function Field({ value, onSave, type = 'text', width, disabled, label }) {
   );
 }
 
+// The chat page for ads (/chat): the studio's WhatsApp number, one link per platform to put in the
+// ads, and how many people tapped "Chat with us on WhatsApp" from each.
+const CHAT_PLATFORMS = [
+  ['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['youtube', 'YouTube'],
+  ['snapchat', 'Snapchat'], ['x', 'X (Twitter)'], ['google', 'Google'], ['whatsapp', 'WhatsApp status'],
+  ['other', 'Other links'], ['direct', 'No platform in the link'],
+];
+function ChatAds({ unitId, settings, edit, save }) {
+  const taps = useLoad(() => api.get(`/api/content-house/${unitId}/chat-taps?days=30`), [unitId]);
+  const [copied, setCopied] = useState(null);
+  const base = `${window.location.origin}/chat`;
+  const linkFor = (key) => (key === 'direct' ? base : key === 'other' ? null : `${base}?from=${key}`);
+  const copy = async (key) => {
+    const href = linkFor(key);
+    try { await navigator.clipboard.writeText(href); } catch { window.prompt('Copy this link', href); }
+    setCopied(key);
+    setTimeout(() => setCopied((c) => (c === key ? null : c)), 1800);
+  };
+  const by = Object.fromEntries((taps.data?.sources ?? []).map((t) => [t.source, t]));
+  const sum = (k) => (taps.data?.sources ?? []).reduce((n, t) => n + t[k], 0);
+  return (
+    <section className="card">
+      <h2>WhatsApp chat page for ads</h2>
+      <p className="muted small">
+        Put these links in your TikTok, Facebook, Instagram and other ads. The page opens a WhatsApp chat with the number
+        below, with a message that says which ad the customer saw. Agree the details on WhatsApp, then send the booking
+        page link. Only the number of taps is counted: nothing about the customer is kept.
+      </p>
+      <div className="row wrap">
+        <label>WhatsApp number
+          <Field label="WhatsApp number" width="190px" value={settings.chatWhatsapp ?? ''} disabled={!edit}
+            onSave={(chatWhatsapp) => save('/settings', { chatWhatsapp }, 'put')} />
+        </label>
+        <a className="button secondary small-btn" href={base} target="_blank" rel="noreferrer">Open the chat page <Icon name="external" size={14} /></a>
+      </div>
+      {!settings.chatWhatsapp && <div className="notice">No WhatsApp number yet: the page has no chat button until you add one.</div>}
+      <ErrorNote error={taps.error} />
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Platform</th><th>Link for the ad</th><th className="num">Taps today</th><th className="num">Last 30 days</th><th className="num">All time</th></tr></thead>
+          <tbody>
+            {CHAT_PLATFORMS.map(([key, label]) => (
+              <tr key={key}>
+                <td>{label}</td>
+                <td>{linkFor(key) ? (
+                  <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                    <code className="small">{linkFor(key).replace(/^https?:\/\//, '')}</code>
+                    <button type="button" className="secondary small-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
+                      onClick={() => copy(key)} aria-label={`Copy the ${label} link`}>
+                      <Icon name={copied === key ? 'check' : 'copy'} size={14} /> {copied === key ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                ) : <span className="muted small">any other ?from=</span>}</td>
+                <td className="num">{by[key]?.today ?? 0}</td>
+                <td className="num">{by[key]?.recent ?? 0}</td>
+                <td className="num">{by[key]?.total ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th colSpan={2}>Total</th><th className="num">{sum('today')}</th><th className="num">{sum('recent')}</th><th className="num">{sum('total')}</th></tr></tfoot>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function Pricelist({ unitId }) {
   const p = useLoad(() => api.get(`/api/content-house/${unitId}/pricelist`), [unitId]);
   const [error, setError] = useState(null);
@@ -667,6 +733,7 @@ function Pricelist({ unitId }) {
           {settings.onlineEnabled ? '' : ' Online booking is switched off for this studio.'}
         </p>
       </section>
+      <ChatAds unitId={unitId} settings={settings} edit={edit} save={save} />
       <section className="card">
         <h2>Sets (per 60-minute session)</h2>
         <p className="muted small">Each set is booked on its own, so different customers can use different sets at the same time. Flip, Flip II and Flip &amp; Flip II share one space, so the two sides are never sold to two customers for the same hour. Photo: a path such as /content-haus/sets/flip.jpg or an https link. Colour: the page's accent for that set (#rrggbb).</p>

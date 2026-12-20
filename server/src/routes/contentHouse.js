@@ -6,6 +6,7 @@ import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { config } from '../config.js';
 import { gateway, gatewayName } from '../payments/gateway.js';
 import { sweepQuietly } from '../services/studioOnline.js';
+import { CHAT_SOURCES, waDigits } from './chatPublic.js';
 
 // ---------------------------------------------------------------------------------------------
 // ORÄ Content Haus sales: the pricelist (managers), the point of sale (desk), refunds with
@@ -52,7 +53,11 @@ const settingsSchema = z.object({
   promoUntil: z.iso.date().nullable().optional(),
   promoLabel: z.string().trim().max(80).optional(),
   depositPct: z.number().min(0).max(100).optional(),
+  // The studio's WhatsApp number for the chat page: + and the country code, or blank to hide the button.
+  chatWhatsapp: z.string().trim().max(30)
+    .refine((v) => v === '' || waDigits(v) !== null, 'type the full WhatsApp number, like +2349100064877').optional(),
 });
+const tapQuery = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) });
 const method = z.enum(['cash', 'card', 'transfer']);
 const paymentSchema = z.object({
   method, amount: z.number().positive().max(1e10),
@@ -91,13 +96,14 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 async function settingsOf(c, businessUnitId) {
   const rows = (await c.query(
     `SELECT key, value FROM business_unit_setting WHERE business_unit_id = $1
-      AND key IN ('tax.vat_pct', 'sales.receipt_footer', 'sales.promo_until', 'sales.promo_label', 'online.deposit_pct', 'online.enabled')`,
+      AND key IN ('tax.vat_pct', 'sales.receipt_footer', 'sales.promo_until', 'sales.promo_label', 'online.deposit_pct', 'online.enabled', 'chat.whatsapp')`,
     [businessUnitId])).rows;
   const get = (k) => rows.find((r) => r.key === k)?.value;
   return {
     vatPct: Number(get('tax.vat_pct') ?? 0), receiptFooter: get('sales.receipt_footer') ?? '', refundCapPct: 50,
     promoUntil: get('sales.promo_until') ?? null, promoLabel: get('sales.promo_label') ?? 'Early-bird promo prices',
     depositPct: Number(get('online.deposit_pct') ?? 75), onlineEnabled: get('online.enabled') === true,
+    chatWhatsapp: get('chat.whatsapp') ?? '',
   };
 }
 
@@ -297,8 +303,30 @@ export function contentHouseRoutes() {
       if (b.promoUntil !== undefined) await put('sales.promo_until', b.promoUntil);
       if (b.promoLabel !== undefined) await put('sales.promo_label', b.promoLabel);
       if (b.depositPct !== undefined) await put('online.deposit_pct', b.depositPct);
+      if (b.chatWhatsapp !== undefined) {
+        const d = waDigits(b.chatWhatsapp);
+        await put('chat.whatsapp', d ? `+${d}` : '');
+      }
     });
     res.status(204).end();
+  });
+
+  // Taps on the chat page's WhatsApp button, per platform: the last `days` days, today and in total.
+  router.get('/:businessUnitId/chat-taps', async (req, res) => {
+    const { businessUnitId } = parse(unitParam, req.params);
+    const { days } = parse(tapQuery, req.query);
+    const rows = await req.db(async (c) => (await c.query(
+      `WITH today AS (SELECT (now() AT TIME ZONE time_zone)::date AS d FROM business_unit WHERE id = $1)
+       SELECT source,
+              sum(taps) FILTER (WHERE day > (SELECT d FROM today) - $2::int)::int AS recent,
+              sum(taps) FILTER (WHERE day = (SELECT d FROM today))::int AS today,
+              sum(taps)::int AS total
+         FROM chat_tap WHERE business_unit_id = $1 GROUP BY source`, [businessUnitId, days])).rows);
+    const by = new Map(rows.map((r) => [r.source, r]));
+    const sources = CHAT_SOURCES.map((source) => ({
+      source, recent: by.get(source)?.recent ?? 0, today: by.get(source)?.today ?? 0, total: by.get(source)?.total ?? 0,
+    }));
+    res.json({ days, sources });
   });
 
   // ---------------- the desk ----------------
