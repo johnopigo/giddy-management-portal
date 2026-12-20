@@ -19,7 +19,7 @@ try {
   } else {
     await client.query('BEGIN');
     const result = await bootstrapTenant(client, {
-      tenantName: 'Giddy Luxury Apartments',
+      tenantName: 'ORA Lifestyle and Hospitality Ltd.',
       users: [
         { key: 'owner', email: 'owner@giddy.local', fullName: 'System Owner', role: 'SYSTEM_OWNER', password: DEV_PASSWORD, mustChangePassword: false },
         { key: 'it', email: 'it@giddy.local', fullName: 'IT Administrator', role: 'IT_ADMIN', password: DEV_PASSWORD, mustChangePassword: false },
