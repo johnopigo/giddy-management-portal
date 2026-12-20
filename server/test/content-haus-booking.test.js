@@ -1,5 +1,5 @@
 // The ORÄ Content Haus public booking page: the real sets at their promo prices, 60-minute sessions
-// from 8am to 6pm, several sessions and sets in one booking, Flip and Flip II (one side or both,
+// from 9am to 5pm, several sessions and sets in one booking, Flip and Flip II (one side or both,
 // never two customers in the same hour), a 75% deposit through Paystack, the balance at the studio's point of
 // sale, unpaid holds released, and limits on unpaid bookings.
 import { test, before, after } from 'node:test';
@@ -67,35 +67,35 @@ test('the page lists the sets with photos, colours and promo prices; Flip and Fl
   assert.equal((await pub.get('/_site')).body.slug, slug, 'the short link /studio finds the page');
 });
 
-test('every set has ten 60-minute sessions, 8am to 6pm (the last starts at 5pm)', async () => {
+test('every set has eight 60-minute sessions, 9am to 5pm (the last starts at 4pm)', async () => {
   const a = (await pub.get(`/${slug}/studio/availability?date=${D}`)).body;
   for (const s of site.sets) {
-    assert.equal(a.sets[s.id].length, 10, s.name);
-    assert.equal(new Date(a.sets[s.id][0].startsAt).toISOString(), new Date(at(D, '08:00')).toISOString());
-    assert.equal(new Date(a.sets[s.id][9].startsAt).toISOString(), new Date(at(D, '17:00')).toISOString());
+    assert.equal(a.sets[s.id].length, 8, s.name);
+    assert.equal(new Date(a.sets[s.id][0].startsAt).toISOString(), new Date(at(D, '09:00')).toISOString());
+    assert.equal(new Date(a.sets[s.id][7].startsAt).toISOString(), new Date(at(D, '16:00')).toISOString());
     assert.ok(a.sets[s.id].every((x) => x.free));
   }
-  assert.deepEqual((await pub.get(`/${slug}/studio`)).body.hours, { opens: '08:00', closes: '18:00' });
-  assert.ok(set('Halo').options.every((o) => o.maxHours === 10), 'a run is at most the ten sessions of a day');
-  const late = await book([{ serviceId: svc('Halo'), startsAt: at(D, '17:00'), hours: 2 }]);
-  assert.equal(late.status, 409, 'nothing runs past 6pm');
+  assert.deepEqual((await pub.get(`/${slug}/studio`)).body.hours, { opens: '09:00', closes: '17:00' });
+  assert.ok(set('Halo').options.every((o) => o.maxHours === 8), 'a run is at most the eight sessions of a day');
+  const late = await book([{ serviceId: svc('Halo'), startsAt: at(D, '16:00'), hours: 2 }]);
+  assert.equal(late.status, 409, 'nothing runs past 5pm');
   assert.match(late.body.error, /Halo/);
-  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '18:00'), hours: 1 }])).status, 409, 'or starts at 6pm');
-  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '07:00'), hours: 1 }])).status, 409, 'or starts before 8am');
+  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '17:00'), hours: 1 }])).status, 409, 'or starts at 5pm');
+  assert.equal((await book([{ serviceId: svc('Halo'), startsAt: at(D, '08:00'), hours: 1 }])).status, 409, 'or starts before 9am');
 });
 
 test('the day picker gets the free sessions of every set for a week or a month', async () => {
   const r = await pub.get(`/${slug}/studio/days?from=${D}&days=7`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(Object.keys(r.body.days), Array.from({ length: 7 }, (_, i) => day(4 + i)));
-  for (const s of site.sets) assert.equal(r.body.days[D][s.id], 10, s.name);
+  for (const s of site.sets) assert.equal(r.body.days[D][s.id], 8, s.name);
   assert.equal((await pub.get(`/${slug}/studio/days?from=${D}&days=43`)).status, 400, 'at most six weeks at a time');
   const F = day(30);
-  const g = await book([{ serviceId: svc('Halo'), startsAt: at(F, '08:00'), hours: 10 }]);
+  const g = await book([{ serviceId: svc('Halo'), startsAt: at(F, '09:00'), hours: 8 }]);
   assert.equal(g.status, 201, JSON.stringify(g.body));
   const after = (await pub.get(`/${slug}/studio/days?from=${F}&days=1`)).body.days[F];
   assert.equal(after[set('Halo').id], 0, 'a fully booked day shows no free sessions');
-  assert.equal(after[set('Dusk').id], 10);
+  assert.equal(after[set('Dusk').id], 8);
 });
 
 let first;
@@ -192,7 +192,7 @@ test('two or more sets held for the same hours get the 5% multi-set package', as
 test('separate sets on different days and times in one booking: one deposit, every set held, one sale at the desk', async () => {
   const D2 = day(5);
   const r = await book([
-    { serviceId: svc('Halo'), startsAt: at(D, '08:00'), hours: 1 },
+    { serviceId: svc('Halo'), startsAt: at(D, '09:00'), hours: 1 },
     { serviceId: svc('Backdrop'), startsAt: at(D2, '13:00'), hours: 2 },
     { serviceId: svc('Flip', 'Both sides'), startsAt: at(D2, '10:00'), hours: 1 },
   ]);
@@ -203,7 +203,7 @@ test('separate sets on different days and times in one booking: one deposit, eve
   assert.equal(r.body.deposit, Math.ceil(total * 0.75));
   const takenOn = async (date, name) => (await pub.get(`/${slug}/studio/availability?date=${date}`)).body.sets[set(name).id]
     .filter((x) => !x.free).map((x) => new Date(x.startsAt).toISOString());
-  assert.ok((await takenOn(D, 'Halo')).includes(new Date(at(D, '08:00')).toISOString()));
+  assert.ok((await takenOn(D, 'Halo')).includes(new Date(at(D, '09:00')).toISOString()));
   assert.ok((await takenOn(D2, 'Backdrop')).includes(new Date(at(D2, '14:00')).toISOString()));
   assert.ok((await takenOn(D2, 'Flip II')).includes(new Date(at(D2, '10:00')).toISOString()), 'both sides held');
   const s = await pay(r.body);
@@ -227,11 +227,11 @@ test('all or nothing: a clash on one set books none of them', async () => {
 });
 
 test('an unpaid hold is released after the hold time; a late payment is flagged for a refund', async () => {
-  const r = await book([{ serviceId: svc('The Nook'), startsAt: at(D, '17:00'), hours: 1 }]);
+  const r = await book([{ serviceId: svc('The Nook'), startsAt: at(D, '16:00'), hours: 1 }]);
   assert.equal(r.status, 201);
   await ownerQuery(`UPDATE studio_sale SET hold_expires_at = now() - interval '1 minute' WHERE sale_number = $1`, [r.body.saleNumber]);
   const a = (await pub.get(`/${slug}/studio/availability?date=${D}`)).body;
-  assert.ok(a.sets[set('The Nook').id].find((x) => new Date(x.startsAt).getTime() === new Date(at(D, '17:00')).getTime()).free, 'free again');
+  assert.ok(a.sets[set('The Nook').id].find((x) => new Date(x.startsAt).getTime() === new Date(at(D, '16:00')).getTime()).free, 'free again');
   const s = (await pub.get(`/studio-booking/${r.body.token}`)).body;
   assert.equal(s.status, 'cancelled');
   assert.equal(s.canPay, false);

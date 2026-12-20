@@ -203,7 +203,7 @@ export function contentHouseRoutes() {
            FROM resource_hours h WHERE h.resource_id = (
              SELECT sr.resource_id FROM bookable_service s JOIN service_resource sr ON sr.service_id = s.id
               WHERE s.business_unit_id = $1 AND s.sales_background ORDER BY s.sort_order LIMIT 1)`, [businessUnitId])).rows[0].hours;
-      const fallback = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opens: '08:00', closes: '18:00' }));
+      const fallback = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, opens: '09:00', closes: '17:00' }));
       await c.query('SELECT bk.set_hours($1, $2)', [r.id, JSON.stringify(hours.length ? hours : fallback)]);
       const s = (await c.query(
         `INSERT INTO bookable_service (tenant_id, business_unit_id, code, name, description, mode, duration_min, buffer_min,

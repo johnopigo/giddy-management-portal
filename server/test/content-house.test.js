@@ -78,7 +78,7 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   assert.equal(board.backgrounds.length, 9, 'a switched-off background is not sold; Flip and Flip II are one row and Christmas Shoot is one row');
   assert.equal(board.backgrounds.filter((b) => b.name === 'Flip & Flip II').length, 1);
   assert.equal(board.backgrounds.filter((b) => b.name === 'Christmas Shoot').length, 1);
-  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '08:00' && b.hours[0].closes === '18:00'), 'sessions run 8am to 6pm');
+  assert.ok(board.backgrounds.every((b) => b.hours.length === 1 && b.hours[0].opens === '09:00' && b.hours[0].closes === '17:00'), 'sessions run 9am to 5pm');
 });
 
 let single;
@@ -177,8 +177,8 @@ test('a sold background is paid, cancelled and extended through its sale, not it
   assert.equal(cancel.status, 400);
   assert.match(cancel.body.error, /on its sale/);
   assert.equal((await desk.api.post(`${B}/extend`, { slots: 1 })).status, 400);
-  assert.equal((await desk.api.post(`${B}/reschedule`, { startsAt: at(D, '16:00'), slots: 3 })).status, 400, 'its length stays');
-  assert.equal((await desk.api.post(`${B}/reschedule`, { startsAt: at(D, '16:00') })).status, 204, 'but it can be moved');
+  assert.equal((await desk.api.post(`${B}/reschedule`, { startsAt: at(D, '15:00'), slots: 3 })).status, 400, 'its length stays');
+  assert.equal((await desk.api.post(`${B}/reschedule`, { startsAt: at(D, '15:00') })).status, 204, 'but it can be moved');
 });
 
 test('refunds: the desk asks; a supervisor approves up to 50% of what was paid; more needs the System Owner', async () => {
@@ -228,7 +228,7 @@ test('nobody but the System Owner approves their own refund; a rejection needs a
 
 test('a refund can release the bookings: the sale is cancelled and the backgrounds are free again', async () => {
   const r = await sell({
-    backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '16:00'), hours: 2 }],
+    backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '15:00'), hours: 2 }],
     payments: [{ method: 'cash', amount: 20000 }],
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -239,7 +239,7 @@ test('a refund can release the bookings: the sale is cancelled and the backgroun
   assert.equal(s.lines[0].appointment_status, 'cancelled');
   assert.equal(Number(s.written_off), 30000, 'the unpaid part is written off');
   assert.equal(Number(s.paid) - Number(s.refunded), 10000, 'half the deposit kept');
-  const again = await sell({ customerId: kola.id, backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '16:00'), hours: 1 }] });
+  const again = await sell({ customerId: kola.id, backgrounds: [{ serviceId: bg('The Russet').service_id, startsAt: at(D, '15:00'), hours: 1 }] });
   assert.equal(again.status, 201, 'the time is free again');
 });
 
@@ -248,7 +248,7 @@ test('cancelling a sale: unpaid is simple; money paid needs a refund or is kept 
   assert.equal((await desk.api.post(`${U()}/sales/${unpaid}/cancel`, { reason: 'No show on the phone' })).status, 204);
   assert.equal((await sale(unpaid)).status, 'cancelled');
 
-  const paid = (await sell({ backgrounds: [{ serviceId: bg('Dusk').service_id, startsAt: at(D, '17:00'), hours: 1 }],
+  const paid = (await sell({ backgrounds: [{ serviceId: bg('Dusk').service_id, startsAt: at(D, '16:00'), hours: 1 }],
     payments: [{ method: 'cash', amount: 5000 }] })).body.id;
   const refuse = await desk.api.post(`${U()}/sales/${paid}/cancel`, { reason: 'Changed plans' });
   assert.equal(refuse.status, 400);
