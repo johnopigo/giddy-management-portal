@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hasTenantPermission, hasUnitPermission, hasAnyUnitPermission, unitAccess } from './permissions.js';
+import { hasTenantPermission, hasUnitPermission, hasAnyUnitPermission, unitAccess, isITAdministrator } from './permissions.js';
 
 const me = {
   permissions: [
@@ -10,6 +10,11 @@ const me = {
 };
 
 describe('permission helpers', () => {
+  it('uses the authenticated built-in IT role flag',()=>{
+    expect(isITAdministrator({is_it_admin:true})).toBe(true);
+    expect(isITAdministrator({assignments:[{role_code:'IT_ADMIN'}]})).toBe(false);
+    expect(isITAdministrator(null)).toBe(false);
+  });
   it('distinguishes tenant-wide from unit permissions', () => {
     expect(hasTenantPermission(me, 'users.manage')).toBe(true);
     expect(hasTenantPermission(me, 'grants.approve')).toBe(false);

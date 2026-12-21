@@ -55,7 +55,7 @@ export function posRoutes() {
             AND key IN ('charges.service_pct', 'tax.vat_pct', 'pos.max_discount_pct')`, [businessUnitId])).rows
         .reduce((o, r) => ({ ...o, [r.key]: Number(r.value) }), {}),
       departments: (await c.query(
-        `SELECT d.id, d.name FROM department d WHERE d.business_unit_id = $1 AND d.is_active AND sec.can_sell($1, d.id)
+        `SELECT d.id, d.name FROM department d WHERE d.business_unit_id = $1 AND d.is_active AND (sec.can_sell($1, d.id) OR (sec.is_it_admin() AND sec.has_scope($1,'FIN')))
           ORDER BY d.name`, [businessUnitId])).rows,
     }));
     res.json(data);

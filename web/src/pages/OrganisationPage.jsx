@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { useSession } from '../session.jsx';
 import { Badge, ErrorNote, PageHeader, formatDateTime } from '../components/ui.jsx';
-import { UNIT_TYPE_LABELS, unitAccess } from '../lib/permissions.js';
+import { UNIT_TYPE_LABELS, unitAccess, isITAdministrator } from '../lib/permissions.js';
 
 export function OrganisationPage() {
   const { me, refresh } = useSession();
@@ -44,7 +44,7 @@ export function OrganisationPage() {
         <h2>Switch businesses on and off</h2>
         <p className="muted small">
           <strong>In the portal</strong> turns a business on or off for the whole system: when it is off, staff do not see it,
-          it is left out of reports and guests cannot book it. Its records, permissions and settings are kept.{' '}
+          it is left out of regular reports and guests cannot book it. IT Administrators can still inspect it. Its records, permissions and settings are kept.{' '}
           <strong>Online booking</strong> only decides whether guests can book and pay for it on the public booking page.
           A business needs both switched on to take online bookings.
         </p>
@@ -53,7 +53,7 @@ export function OrganisationPage() {
           const canSetOnline = unit.portal_visible && unit.can_set_online;
           return <div key={unit.id} className="row spread" style={{ padding: '10px 0', borderBottom: '1px solid var(--border, #e5e7eb)', flexWrap: 'wrap', gap: 12 }}>
             <span><strong>{unit.name}</strong><span className="muted small" style={{ display: 'block' }}>
-              {!unit.portal_visible ? 'Off: hidden from staff, reports and guests'
+              {!unit.portal_visible ? 'Off: hidden from regular staff, reports and guests'
                 : unit.online_enabled ? 'On, and taking online bookings' : 'On in the portal; online booking is off'}
             </span></span>
             <span className="row" style={{ gap: 20 }}>
@@ -83,7 +83,7 @@ export function OrganisationPage() {
         </div>
       )}
       <div className="grid-2">
-        {businessUnits.filter((bu) => bu.portal_visible).map((bu) => (
+        {businessUnits.filter((bu) => bu.portal_visible || isITAdministrator(me)).map((bu) => (
           <section key={bu.id} className={`card unit-card ${selected === bu.id ? 'selected' : ''}`}>
             <div className="row spread">
               <div>

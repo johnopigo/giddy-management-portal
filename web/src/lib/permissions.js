@@ -31,3 +31,7 @@ export const UNIT_TYPE_LABELS = {
   content_studio: 'Content Studio',
   spa: 'Spa',
 };
+
+export function isITAdministrator(me) {
+  return me?.is_it_admin === true;
+}

@@ -17,21 +17,22 @@ before(async()=>{
 });
 after(closePools);
 
-test('IT Administrator sees owner-unit accounting only, without acquiring general FIN or writes',async()=>{
+test('IT Administrator sees every unit accounting and reports without write privileges',async()=>{
   const me=(await it.get('/api/me')).body;
   assert.ok(me.permissions.some(p=>p.code==='accounting.read'));
-  assert.deepEqual(me.scope,[]);
+  assert.equal(me.scope.length,4);
+  assert.ok(me.scope.every(s=>s.access.FIN==='read'));
   const units=(await it.get('/api/finance/units')).body;
-  assert.deepEqual(new Set(units.map(u=>u.business_unit_id)),new Set([seed.units.FNB,seed.units.APARTMENTS,seed.units.STUDIO]));
+  assert.deepEqual(new Set(units.map(u=>u.business_unit_id)),new Set([seed.units.FNB,seed.units.APARTMENTS,seed.units.STUDIO,seed.units.SPA]));
   assert.ok(units.every(u=>!u.can_post));
   const r=await it.get('/api/finance/overview'+range()+'&unitId='+seed.units.FNB);
   assert.equal(r.status,200,JSON.stringify(r.body));
   assert.equal(Number(r.body.accounts.find(a=>a.code==='4000').credit),10000);
-  assert.equal((await it.get('/api/finance/overview'+range()+'&unitId='+seed.units.SPA)).status,403);
-  assert.deepEqual((await it.get('/api/finance/'+seed.units.SPA+'/trial-balance')).body,[]);
+  assert.equal((await it.get('/api/finance/overview'+range()+'&unitId='+seed.units.SPA)).status,200);
+  assert.ok((await it.get('/api/finance/'+seed.units.SPA+'/trial-balance')).body.length>0);
   assert.equal((await it.post('/api/finance/'+seed.units.FNB+'/expenses',body())).status,403);
   assert.deepEqual((await it.get('/api/finance/cashier/units')).body,[]);
-  assert.deepEqual((await it.get('/api/reports/summary'+range())).body.units,[]);
+  assert.equal((await it.get('/api/reports/summary'+range())).body.units.length,4);
 });
 
 test('cashier has dedicated assigned-unit expense workspace but no Accounting ledger endpoints',async()=>{
@@ -105,6 +106,9 @@ test('optional receipt is posted atomically and visible only to permitted accoun
   assert.equal((await partner.get(path)).status,404);
   const tx=(await it.get('/api/finance/transactions'+range()+'&unitId='+seed.units.FNB)).body;
   assert.ok(tx.rows.find(t=>t.id===r.body.id).has_receipt);
+  const review=(await it.get('/api/finance/transactions'+range()+'&unitId='+seed.units.FNB+'&source=manual_expense')).body;
+  assert.ok(review.rows.some(t=>t.id===r.body.id));
+  assert.ok(review.rows.every(t=>t.source_doc_type==='manual_expense'));
   const invalid=body('Invalid receipt',100);
   assert.equal((await cashier.api.post(url,{...invalid,receipt:{...receipt,data:Buffer.from('not PDF').toString('base64')}})).status,400);
   assert.equal((await ownerQuery('SELECT count(*)::int AS n FROM journal_entry WHERE source_doc_id=$1',[invalid.reference])).rows[0].n,0);

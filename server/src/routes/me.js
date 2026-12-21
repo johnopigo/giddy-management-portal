@@ -24,7 +24,7 @@ export function meRoutes() {
            LEFT JOIN business_unit bu ON bu.id = a.business_unit_id
            LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = a.business_unit_id
           WHERE a.user_id = sec.current_user_id() AND a.status IN ('active', 'pending_approval')
-            AND (a.business_unit_id IS NULL OR coalesce(pv.visible, bu.unit_type = 'content_studio'))
+            AND (a.business_unit_id IS NULL OR sec.is_it_admin() OR coalesce(pv.visible, bu.unit_type = 'content_studio'))
           ORDER BY r.name`,
       )).rows;
       const scope = (await c.query(
@@ -32,7 +32,7 @@ export function meRoutes() {
                 jsonb_object_agg(s.data_class, s.access_level) AS access
            FROM user_access_scope s JOIN business_unit bu ON bu.id = s.business_unit_id
            LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
-          WHERE s.user_id = sec.current_user_id() AND coalesce(pv.visible, bu.unit_type = 'content_studio')
+          WHERE s.user_id = sec.current_user_id() AND (sec.is_it_admin() OR coalesce(pv.visible, bu.unit_type = 'content_studio'))
           GROUP BY s.business_unit_id, bu.code, bu.name, bu.unit_type, bu.management_model
           ORDER BY bu.name`,
       )).rows;
@@ -43,7 +43,8 @@ export function meRoutes() {
            JOIN permission p ON p.code = rp.permission_code AND p.data_class IS NULL
           WHERE a.user_id = sec.current_user_id() AND a.status = 'active'`,
       )).rows;
-      return { user, assignments, scope, permissions };
+      const { is_it_admin } = (await c.query('SELECT sec.is_it_admin() AS is_it_admin')).rows[0];
+      return { user, assignments, scope, permissions, is_it_admin };
     });
     res.json(data);
   });

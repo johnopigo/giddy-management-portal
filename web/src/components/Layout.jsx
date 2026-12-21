@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useSession } from '../session.jsx';
-import { hasTenantPermission, hasAnyUnitPermission } from '../lib/permissions.js';
+import { hasTenantPermission, hasAnyUnitPermission, isITAdministrator } from '../lib/permissions.js';
 import { NotificationBell, useNotifications } from './Notifications.jsx';
 import { Icon } from './Icon.jsx';
 
@@ -28,7 +28,7 @@ function buildNav(me) {
     { group: 'Stock', to: '/catalog', label: 'Catalogue', icon: 'catalogue', show: hasClass('OPS') || hasClass('CFG') },
     { group: 'Money', to: '/procurement', label: 'Purchasing', icon: 'purchasing', show: hasClass('FIN') },
     { group: 'Money', to: '/suppliers', label: 'Suppliers', icon: 'suppliers', show: hasClass('FIN') || hasClass('CFG') },
-    { group: 'Money', to: '/expenses', label: 'Record expenses', icon: 'receipt', show: hasAnyUnitPermission(me, 'expenses.record') },
+    { group: 'Money', to: '/expenses', label: isITAdministrator(me) ? 'Expenses' : 'Record expenses', icon: 'receipt', show: hasAnyUnitPermission(me, 'expenses.record') },
     { group: 'Money', to: '/books', label: 'Accounting', icon: 'books', show: hasAnyUnitPermission(me, 'accounting.read') },
     { group: 'Money', to: '/partnership', label: 'Partnership', icon: 'partnership', show: me.scope.some((s) => s.management_model === 'partnership' && s.access.FIN) },
     { group: 'Administration', to: '/organisation', label: 'Organisation', icon: 'organisation', show: true },
@@ -36,7 +36,7 @@ function buildNav(me) {
     { group: 'Administration', to: '/approvals', label: 'Approvals', icon: 'approvals', show: canApprove },
     { group: 'Administration', to: '/audit', label: 'Audit log', icon: 'audit', show: canAudit },
   ];
-  return items.filter((i) => i.show);
+  return items.filter((i) => i.show || isITAdministrator(me));
 }
 
 export function navItemsFor(me) {

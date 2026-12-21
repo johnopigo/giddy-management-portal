@@ -17,6 +17,7 @@ const journalQuery = z.object({
 const accountingQuery = z.object({
   from: z.iso.date(), to: z.iso.date(), unitId: z.uuid().optional(),
   beforeId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  source: z.literal('manual_expense').optional(),
 });
 const expenseSchema = z.object({
   date: z.iso.date(), account: z.enum(['5500','5510','5520','5530','5540']),
@@ -57,8 +58,7 @@ async function accountingUnits(c, unitId = null) {
     SELECT bu.id AS business_unit_id, bu.name, bu.code, bu.management_model,
            (sec.has_scope(bu.id, 'FIN', true) AND sec.has_scope(bu.id, 'CFG', true)) AS can_post
       FROM business_unit bu LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
-     WHERE bu.tenant_id = sec.current_tenant_id() AND bu.is_active
-       AND coalesce(pv.visible, bu.unit_type = 'content_studio')
+     WHERE bu.tenant_id = sec.current_tenant_id() AND (sec.is_it_admin() OR (bu.is_active AND coalesce(pv.visible, bu.unit_type = 'content_studio')))
        AND sec.has_perm('accounting.read', bu.id)
        AND ($1::uuid IS NULL OR bu.id = $1)
      ORDER BY bu.name`, [unitId])).rows;
@@ -132,9 +132,9 @@ export function financeRoutes() {
           FROM journal_entry e JOIN business_unit bu ON bu.id = e.business_unit_id
           JOIN journal_line l ON l.journal_entry_id = e.id JOIN ledger_account a ON a.id = l.account_id
          WHERE e.business_unit_id = ANY($3::uuid[]) AND e.entry_date BETWEEN $1 AND $2
-           AND ($4::bigint IS NULL OR e.id < $4)
+           AND ($4::bigint IS NULL OR e.id < $4) AND ($5::text IS NULL OR e.source_doc_type=$5)
          GROUP BY e.id,bu.name ORDER BY e.id DESC LIMIT 101`,
-        [q.from,q.to,ids,q.beforeId ?? null])).rows;
+        [q.from,q.to,ids,q.beforeId ?? null,q.source ?? null])).rows;
       return { rows: rows.slice(0,100), next: rows.length > 100 ? rows[99].id : null };
     });
     res.json(data);

@@ -36,7 +36,8 @@ test('audit visibility follows the partnership model', async () => {
 
   const itRows = (await it.get('/api/audit?limit=200')).body;
   assert.ok(itRows.length > 0);
-  assert.ok(itRows.every((e) => ['app_user', 'user_role_assignment'].includes(e.entity)), 'IT sees only account and role changes');
+  assert.ok(itRows.some(e=>e.business_unit_id===seed.units.FNB),'IT sees F&B audit entries');
+  assert.ok(itRows.some(e=>e.business_unit_id===seed.units.SPA),'IT sees Spa audit entries');
 });
 
 test('the audit log cannot be changed, even by the table owner', async () => {

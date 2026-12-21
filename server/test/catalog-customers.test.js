@@ -55,9 +55,9 @@ test('customer notes are private to each unit', async () => {
   assert.equal((await owner.put(`/api/customers/${ada.id}/profiles/${seed.units.SPA}`, { notes: 'changed' })).status, 403);
 });
 
-test('IT cannot see customers at all', async () => {
-  assert.deepEqual((await it.get('/api/customers')).body, []);
-  assert.equal((await it.get(`/api/customers/${ada.id}`)).status, 404);
+test('IT can review customers without creating them', async () => {
+  assert.ok((await it.get('/api/customers')).body.length>0);
+  assert.equal((await it.get(`/api/customers/${ada.id}`)).status, 200);
   assert.equal((await it.post('/api/customers', { fullName: 'X Y', phone: '0800000000' })).status, 403);
 });
 
