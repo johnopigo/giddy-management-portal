@@ -1,0 +1,191 @@
+/* ORA booking gateway (/book/:slug). Scoped under .gw. The page takes its colour (--accent) and its
+   photo from the chosen service, and both glide from one service to the next. */
+
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b15f3e;
+}
+
+.gw {
+  --ink: #23190f;
+  --ink-2: #5d4f3f;
+  --cream: #fbf8f2;
+  --serif: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --pad: clamp(18px, 4vw, 56px);
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  font-family: var(--sans);
+  isolation: isolate;
+  overflow-x: hidden;
+  transition: --accent 0.9s ease;
+}
+.gw *, .gw *::before, .gw *::after { box-sizing: border-box; }
+.gw button { font: inherit; }
+.gw a { color: inherit; text-decoration: none; }
+.gw-icon { width: 18px; height: 18px; flex: 0 0 auto; }
+
+/* ------------------------------------------------------------ background */
+.gw-bg { position: fixed; inset: 0; z-index: -1; background: #1a130d; overflow: hidden; }
+.gw-bg > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; transform: scale(1.08);
+  transition: opacity 1.1s ease, transform 9s cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+.gw-bg > img.on { opacity: 1; transform: scale(1); }
+.gw-veil {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(80% 60% at 50% 38%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    linear-gradient(180deg, rgba(18, 12, 8, 0.72) 0%, rgba(18, 12, 8, 0.38) 34%, rgba(18, 12, 8, 0.42) 62%, rgba(18, 12, 8, 0.82) 100%);
+}
+.gw-grain {
+  position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------ top bar */
+.gw-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px var(--pad) 0; }
+.gw-logo { display: inline-flex; align-items: center; gap: 12px; }
+.gw-logo img { height: 36px; width: auto; filter: brightness(0) invert(1); opacity: 0.95; }
+.gw-logo span { font-family: var(--serif); font-size: 21px; letter-spacing: 0.02em; white-space: nowrap; }
+.gw-logo em { font-style: italic; opacity: 0.8; }
+.gw-secure {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.gw-secure .gw-icon { width: 15px; height: 15px; }
+.gw-testbar { margin: 12px var(--pad) 0; padding: 8px 14px; border-radius: 10px; background: rgba(255, 214, 102, 0.92); color: #3a2a00; font-size: 13px; width: fit-content; }
+
+/* ------------------------------------------------------------ hero */
+.gw-main {
+  flex: 1; width: 100%; max-width: 1080px; margin: 0 auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: clamp(28px, 6vh, 64px) var(--pad) 28px;
+}
+.gw-eyebrow { display: inline-flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; letter-spacing: 0.04em; opacity: 0.92; }
+.gw-eyebrow i { width: 32px; height: 1px; background: currentColor; opacity: 0.8; }
+.gw-proof { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; opacity: 0.88; }
+.gw-faces { display: inline-flex; }
+.gw-faces img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255, 255, 255, 0.85); }
+.gw-faces img + img { margin-left: -9px; }
+
+.gw-title {
+  margin: 18px 0 30px; font-family: var(--serif); font-weight: 600; letter-spacing: -0.01em;
+  font-size: clamp(2.5rem, 6.2vw, 5.1rem); line-height: 1.02; text-wrap: balance;
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.28);
+}
+.gw-title span { display: block; animation: gw-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i) * 90ms); }
+@keyframes gw-rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+
+/* ------------------------------------------------------------ the glass card */
+.gw-card {
+  width: min(960px, 100%); text-align: left; color: var(--ink);
+  background: rgba(251, 248, 242, 0.84);
+  backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 26px;
+  box-shadow: 0 24px 60px rgba(10, 6, 3, 0.35);
+  padding: 10px 10px 22px;
+}
+
+.gw-tabs {
+  position: relative; display: flex; gap: 4px; padding: 5px; border-radius: 999px; width: fit-content; max-width: 100%;
+  background: rgba(35, 25, 15, 0.07); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+}
+.gw-tabs::-webkit-scrollbar { display: none; }
+.gw-pill {
+  position: absolute; top: 5px; bottom: 5px; left: 0; border-radius: 999px; background: var(--accent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.3s;
+}
+.gw-tab {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  padding: 11px 20px; border: 0; border-radius: 999px; background: none; color: var(--ink-2);
+  font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; scroll-snap-align: center;
+  transition: color 0.3s ease;
+}
+.gw-tab:hover { color: var(--ink); }
+.gw-tab.on { color: #fff; }
+.gw-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.gw-tab small {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px;
+  background: rgba(35, 25, 15, 0.08); color: var(--ink-2);
+}
+.gw-tab.on small { background: rgba(255, 255, 255, 0.22); color: #fff; }
+
+.gw-panel {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; align-items: center; gap: 28px;
+  min-height: 118px; padding: 22px 16px 0 18px; animation: gw-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes gw-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.gw-panel-text h2 { margin: 0 0 4px; font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--ink); }
+.gw-panel-text p { margin: 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.55; }
+.gw-facts { list-style: none; margin: 0; padding: 0 0 0 24px; border-left: 1px solid rgba(35, 25, 15, 0.12); display: grid; gap: 9px; }
+.gw-facts li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink); }
+.gw-facts .gw-icon { color: var(--accent); transition: color 0.9s ease; }
+
+.gw-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap;
+  padding: 17px 28px; border-radius: 999px; background: var(--accent); color: #fff !important;
+  font-size: 16px; font-weight: 650; letter-spacing: 0.01em;
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 50%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.gw-cta .gw-icon { transition: transform 0.2s ease; }
+.gw-cta:hover { transform: translateY(-2px); filter: brightness(1.05); box-shadow: 0 14px 32px color-mix(in srgb, var(--accent) 60%, transparent); }
+.gw-cta:hover .gw-icon { transform: translateX(3px); }
+.gw-cta:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.gw-cta.off { background: rgba(35, 25, 15, 0.1); color: var(--ink-2) !important; box-shadow: none; cursor: default; font-weight: 600; }
+.gw-cta.off:hover { transform: none; filter: none; }
+.gw-error { margin: 14px 18px 0; color: #9f1239; font-size: 14px; }
+
+.gw-foot { text-align: center; font-size: 12px; opacity: 0.7; padding: 0 var(--pad) 22px; }
+
+/* ------------------------------------------------------------ tablets and phones */
+@media (max-width: 900px) {
+  .gw-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .gw-cta { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .gw-top { padding-top: 14px; }
+  .gw-logo img { height: 28px; }
+  .gw-logo span { font-size: 17px; }
+  .gw-secure { padding: 7px; font-size: 0; gap: 0; }
+  .gw-secure .gw-icon { width: 17px; height: 17px; }
+  .gw-main { justify-content: flex-end; padding: 18px 12px 14px; }
+  .gw-eyebrow { font-size: 13px; }
+  .gw-proof { display: none; }
+  .gw-title { margin: 10px 0 18px; font-size: clamp(2rem, 9.4vw, 2.6rem); }
+  .gw-card { border-radius: 22px; padding: 6px 6px 14px; }
+  .gw-tabs { width: 100%; gap: 2px; padding: 4px; }
+  .gw-pill { top: 4px; bottom: 4px; }
+  .gw-tab { flex: 1 0 auto; justify-content: center; padding: 11px 12px; font-size: 14px; gap: 6px; }
+  .gw-tab .gw-icon { display: none; }
+  .gw-tab small { width: 7px; height: 7px; padding: 0; font-size: 0; background: #d9a441; align-self: flex-start; margin-top: 2px; }
+  .gw-tab.on small { background: #fff; }
+  .gw-panel { grid-template-columns: 1fr; gap: 12px; min-height: 0; padding: 16px 10px 0; }
+  .gw-panel-text h2 { font-size: 22px; }
+  .gw-panel-text p { font-size: 13.5px; line-height: 1.5; }
+  .gw-facts { padding: 12px 0 0; border-left: 0; border-top: 1px solid rgba(35, 25, 15, 0.12); gap: 7px; }
+  .gw-facts li { font-size: 13.5px; }
+  .gw-facts .gw-icon { width: 16px; height: 16px; }
+  .gw-cta { width: 100%; padding: 15px 20px; margin-top: 2px; }
+  .gw-foot { padding-bottom: 14px; font-size: 11px; }
+}
+@media (max-width: 350px) {
+  .gw-logo span { display: none; }
+  .gw-tab { padding: 10px 8px; font-size: 13px; }
+}
+
+/* ------------------------------------------------------------ reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .gw, .gw-bg > img, .gw-pill, .gw-tab, .gw-cta, .gw-cta .gw-icon, .gw-facts .gw-icon { transition: none !important; }
+  .gw-bg > img, .gw-bg > img.on { transform: none; }
+  .gw-title span, .gw-panel { animation: none; }
+}

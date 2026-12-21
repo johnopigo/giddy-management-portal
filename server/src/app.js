@@ -29,6 +29,9 @@ import { bookingRoutes } from './routes/bookings.js';
 import { partnershipRoutes } from './routes/partnership.js';
 import { publicRoutes } from './routes/public.js';
 import { reportRoutes } from './routes/reports.js';
+import { messageRoutes } from './routes/messages.js';
+import { contentHouseRoutes } from './routes/contentHouse.js';
+import { fileRoutes } from './lib/fileStore.js';
 import path from 'node:path';
 import { getAppPool } from './db/pool.js';
 
@@ -37,11 +40,14 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(express.json({
+  const ordinaryJson = express.json({
     limit: '200kb',
     // Paystack signs the exact bytes it sends, so the webhook needs the raw body.
     verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/public/paystack/webhook')) req.rawBody = buf; },
-  }));
+  });
+  // Expense receipts are parsed with a bounded, larger limit only after authentication.
+  app.use((req,res,next) => req.method === 'POST' && /^\/api\/finance\/(?:cashier\/)?[0-9a-f-]{36}\/expenses\/?$/i.test(req.path)
+    ? next() : ordinaryJson(req,res,next));
   app.use(cookieParser());
   app.use(rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 600, standardHeaders: 'draft-8', legacyHeaders: false }));
   app.use(requestContext);
@@ -85,15 +91,28 @@ export function createApp() {
   authed.use('/bookings', bookingRoutes());
   authed.use('/partnership', partnershipRoutes());
   authed.use('/reports', reportRoutes());
+  authed.use('/messages', messageRoutes());
+  authed.use('/content-house', contentHouseRoutes());
   app.use('/api', authed);
 
   app.use('/api', notFoundHandler);
+  // Signed links for message attachments (see lib/fileStore.js).
+  app.use('/files', fileRoutes());
 
   // Production: the built web app, with the SPA's own routes falling back to index.html.
   if (config.webDist) {
     const dist = path.resolve(config.webDist);
     app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '365d', index: false }));
-    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.use(express.static(dist, {
+      index: false,
+      maxAge: '1h',
+      // Installable app (PWA): the service worker and manifest must always be re-checked, or phones keep an old version.
+      setHeaders: (res, filePath) => {
+        const name = path.basename(filePath);
+        if (name === 'sw.js') res.set({ 'cache-control': 'no-cache', 'service-worker-allowed': '/' });
+        if (name === 'manifest.webmanifest') res.set({ 'cache-control': 'no-cache', 'content-type': 'application/manifest+json; charset=utf-8' });
+      },
+    }));
     app.get(/^(?!\/api\/).*/, (req, res) => res.set('cache-control', 'no-cache').sendFile(path.join(dist, 'index.html')));
   }
   app.use(errorHandler);

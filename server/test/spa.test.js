@@ -127,7 +127,9 @@ test('treatment notes: the therapist on the appointment writes them once the cli
 test('services that do not need an intake check in as before', async () => {
   const other = (await partner.post('/api/customers', { fullName: 'Walk In', phone: '08037770001' })).body;
   const q2 = (await partner.post(`${SPA()}/appointments`, { serviceId: express.id, customerId: other.id, startsAt: at(day(3), '12:00') })).body.id;
-  await startedAgo(q2, 120);
+  // Two hours away from the first appointment, on the same Lagos day: earlier in the evening, later after midnight.
+  const lagosHour = (new Date().getUTCHours() + 1) % 24;
+  await startedAgo(q2, lagosHour >= 12 ? 120 : -120);
   assert.equal((await partner.post(`${SPA()}/appointments/${q2}/check-in`)).status, 204);
   assert.equal((await partner.get(`${SPA()}/setup`)).body.services.find((s) => s.code === 'DEEP').requires_intake, true);
 });

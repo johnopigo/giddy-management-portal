@@ -66,7 +66,7 @@ after(closePools);
 test('who speaks for each side; others see nothing', async () => {
   assert.deepEqual((await owner.get('/api/partnership/units')).body.map((u) => [u.code, u.my_side]), [['SPA', 'owner']]);
   assert.deepEqual((await partner.get('/api/partnership/units')).body.map((u) => [u.code, u.my_side]), [['SPA', 'partner']]);
-  assert.deepEqual((await it.get('/api/partnership/units')).body, []);
+  assert.deepEqual((await it.get('/api/partnership/units')).body.map(u=>[u.code,u.my_side]),[['SPA',null]]);
   assert.equal((await propose(it, { ratePct: 10 })).status, 403);
   assert.equal((await owner.post(`/api/partnership/${seed.units.FNB}/agreements`, { effectiveFrom: `${LAST_MONTH}-01` })).status, 400);
 });

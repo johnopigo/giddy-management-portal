@@ -45,7 +45,7 @@ CREATE POLICY x_write ON x FOR ALL    USING (... sec.has_scope(business_unit_id,
 | Role | Scope | Notes |
 |---|---|---|
 | System Owner | tenant | full control of owner units; sees everything in the Spa, read-only (SEN included); assigns restricted roles |
-| IT Administrator | tenant | user accounts and role assignments; no business data; sees only account/role audit entries |
+| IT Administrator | tenant | user accounts and role assignments; dedicated read-only accounting for owner-managed units; sees only account/role audit entries |
 | Group Auditor | tenant | read-only owner units (restricted) |
 | Business Partner | one partnership unit | full control of that unit; approves FIN/CFG grants there (restricted) |
 | Unit Manager | unit | operations + configuration; reads finance |
@@ -171,9 +171,11 @@ person involved. The sidebar bell refreshes every minute.
 - `customer_unit_profile` holds each unit's notes, tags and marketing consent, visible only to that unit
   (and read-only to the Owner for the Spa). Spa health records live in separate SEN tables (see *Spa*).
 
-## Books (finance core)
+## Accounting (finance core)
 
 Every unit keeps its own double-entry ledger (`fin` schema).
+
+The Accounting workspace reads posted ledger accounts, journals and periods. The built-in `accounting.read` administrative permission is distinct from general FIN scope; IT Administrators see owner-managed units only, read-only. Existing unit-specific sale and till access stays governed by FIN; group financial reporting also requires accounting.read. Cashiers receive `expenses.record` instead of Accounting access and can post paid operating expenses for their assigned visible unit on its current local business day, then see only their own entries from that day. Posting is balanced, auditable, and refuses duplicate references and closed periods. Only FIN+CFG writers can post expenses through the full Accounting workspace or close periods. Combined views sum authorised unit ledgers, without consolidation eliminations. The reconciliation tab provides a manual ledger-to-statement balance worksheet, not imported transaction matching. Management statements and cash-account movements do not constitute audited or statutory financial reports.
 
 - **Chart of accounts**, created automatically for each unit: 1000 Cash, 1010 Card/POS clearing, 1020 Bank,
   1150 Due from other units, 1200 Inventory, 2000 Accounts payable, 2100 VAT payable, 2200 Due to other units,

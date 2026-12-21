@@ -1,7 +1,7 @@
 // The partnership model: who can read and change what, enforced by row-level security.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { resetDatabase, signIn, closePools } from './helpers.js';
+import { resetDatabase, signIn, closePools, ownerQuery } from './helpers.js';
 
 let seed, owner, it, partner;
 before(async () => {
@@ -38,12 +38,15 @@ test('spa partner reads and writes Spa settings only', async () => {
   }
 });
 
-test('IT admin sees no business data in any unit', async () => {
+test('IT Administrator has tenant-wide read access, including Spa and all settings', async () => {
   for (const unit of ['APARTMENTS', 'FNB', 'STUDIO', 'SPA']) {
-    assert.deepEqual((await it.get(settingsUrl(unit))).body, [], unit);
+    assert.ok((await it.get(settingsUrl(unit))).body.some(x=>x.key==='tax.vat_pct'), unit);
+    assert.equal((await it.put(settingsUrl(unit)+'/tax.vat_pct',{value:0})).status,403);
   }
   const me = await it.get('/api/me');
-  assert.deepEqual(me.body.scope, []);
+  assert.equal(me.body.is_it_admin,true);
+  assert.equal(me.body.scope.length,4);
+  for(const unit of me.body.scope) assert.deepEqual(unit.access,{OPS:'read',FIN:'read',CFG:'read',SEN:'read'});
 });
 
 test('departments: owner cannot add one to the Spa; the partner can', async () => {
@@ -69,9 +72,29 @@ test('owner scope for a newly added owner unit is granted automatically', async 
   const me = await owner.get('/api/me');
   const events = me.body.scope.find((s) => s.code === 'EVENTS');
   assert.equal(events.access.FIN, 'write');
+  const itEvents=(await it.get('/api/me')).body.scope.find(s=>s.code==='EVENTS');
+  assert.deepEqual(itEvents.access,{OPS:'read',FIN:'read',CFG:'read',SEN:'read'});
 });
 
 test('owner sees everything in the Spa, sensitive data included, but only reads', async () => {
   const spa = (await owner.get('/api/me')).body.scope.find((s) => s.code === 'SPA');
   assert.deepEqual(spa.access, { OPS: 'read', FIN: 'read', CFG: 'read', SEN: 'read' });
+});
+
+test('new module read permissions are inherited automatically, without write privileges', async()=>{
+  await ownerQuery("INSERT INTO permission(code,description,is_read_only) VALUES ('future.read','Read a future module',true),('future.write','Change a future module',false)");
+  const me=(await it.get('/api/me')).body;
+  assert.ok(me.permissions.some(p=>p.code==='future.read'));
+  assert.ok(!me.permissions.some(p=>p.code==='future.write'));
+  await ownerQuery("UPDATE permission SET is_read_only=false WHERE code='future.read'");
+  assert.ok(!(await it.get('/api/me')).body.permissions.some(p=>p.code==='future.read'));
+});
+test('IT still sees hidden businesses in organisation and scope',async()=>{
+  const id=seed.units.FNB;
+  await it.put('/api/org/business-units/'+id+'/visibility',{visible:false});
+  try {
+    assert.ok((await it.get('/api/me')).body.scope.some(u=>u.business_unit_id===id));
+    assert.ok((await it.get('/api/org')).body.businessUnits.some(u=>u.id===id&&!u.portal_visible));
+    assert.ok((await it.get('/api/finance/units')).body.some(u=>u.business_unit_id===id));
+  } finally {await it.put('/api/org/business-units/'+id+'/visibility',{visible:true});}
 });

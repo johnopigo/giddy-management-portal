@@ -19,13 +19,15 @@ try {
   } else {
     await client.query('BEGIN');
     const result = await bootstrapTenant(client, {
-      tenantName: 'Giddy Luxury Apartments',
+      tenantName: 'ORA Lifestyle and Hospitality Ltd.',
       users: [
         { key: 'owner', email: 'owner@giddy.local', fullName: 'System Owner', role: 'SYSTEM_OWNER', password: DEV_PASSWORD, mustChangePassword: false },
         { key: 'it', email: 'it@giddy.local', fullName: 'IT Administrator', role: 'IT_ADMIN', password: DEV_PASSWORD, mustChangePassword: false },
         { key: 'partner', email: 'partner@giddy.local', fullName: 'Spa Partner', role: 'BU_PARTNER', unit: 'SPA', password: DEV_PASSWORD, mustChangePassword: false },
       ],
     });
+    // The Content Haus sets at their promo prices (editable on the Pricelist; VAT and service charge 0).
+    await client.query(`SELECT ch.seed_pricelist(id) FROM business_unit WHERE tenant_id = $1 AND unit_type = 'content_studio'`, [result.tenantId]);
     await client.query('COMMIT');
     console.log('Seeded tenant', result.tenantId);
     console.log(`Sign in as owner@giddy.local, it@giddy.local or partner@giddy.local with password ${DEV_PASSWORD}`);

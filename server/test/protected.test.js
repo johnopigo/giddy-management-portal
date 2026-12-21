@@ -19,9 +19,8 @@ test('owner and partner accounts are flagged as protected', async () => {
   assert.equal((await userByEmail(it, 'it@test.local')).is_protected, false);
 });
 
-test('IT cannot reset the password of, or deactivate, a protected account', async () => {
-  assert.equal((await it.post(`/api/users/${seed.users.partner}/reset-password`)).status, 403);
-  assert.equal((await it.post(`/api/users/${seed.users.owner}/reset-password`)).status, 403);
+// IT may reset a protected account's password since 9 Dec 2026 (see floot-features.test.js), but never deactivate it.
+test('IT cannot deactivate a protected account', async () => {
   const p = await userByEmail(it, 'partner@test.local');
   assert.equal((await it.patch(`/api/users/${p.id}`, { isActive: false, rowVersion: p.row_version })).status, 403);
   assert.equal((await partner.get('/api/me')).status, 200, 'partner still signed in');

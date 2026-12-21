@@ -4,7 +4,7 @@ The portal runs as three containers on one Linux server:
 
 | Container | What it does |
 |---|---|
-| `db` | PostgreSQL 16. Holds everything; the only thing that needs backing up. |
+| `db` | PostgreSQL 18. Holds everything; the only thing that needs backing up. |
 | `app` | The portal (API and web pages in one Node.js service). Applies database updates itself when it starts. |
 | `caddy` | Takes the web address, gets and renews the HTTPS certificate automatically, passes requests to `app`. |
 

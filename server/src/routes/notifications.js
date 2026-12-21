@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { parse } from '../lib/validate.js';
+import { UNREAD_THREAD } from './messages.js';
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
@@ -10,6 +11,9 @@ export function notificationRoutes() {
   router.get('/', async (req, res) => {
     const data = await req.db(async (c) => ({
       unread: (await c.query('SELECT count(*)::int AS n FROM notification WHERE read_at IS NULL')).rows[0].n,
+      // Conversations the user can see (row-level security) with something new from someone else since they last
+      // opened it: the same rule that makes a row bold in the message list, so the menu count matches the list.
+      unreadMessages: (await c.query(`SELECT count(*)::int AS n FROM msg_thread t WHERE ${UNREAD_THREAD}`)).rows[0].n,
       items: (await c.query(
         `SELECT n.id::int AS id, n.kind, n.title, n.body, n.link, n.created_at, n.read_at, bu.name AS business_unit_name
            FROM notification n LEFT JOIN business_unit bu ON bu.id = n.business_unit_id

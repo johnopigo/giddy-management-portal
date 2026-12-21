@@ -2,7 +2,7 @@
 // partner's first user. Each person gets a random one-time password that must be changed at the
 // first sign-in; nothing is printed except those passwords, once. Refuses to run if a tenant exists.
 //
-//   npm run setup-tenant -w server -- --name "Giddy Luxury Apartments" \
+//   npm run setup-tenant -w server -- --name "ORA Lifestyle and Hospitality Ltd." \
 //     --owner "Jane Doe <owner@example.com>" --it "Sam IT <it@example.com>" --partner "Spa Partner <spa@example.com>"
 import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -49,6 +49,8 @@ try {
   const users = people.map((p) => ({ ...p, password: oneTimePassword(), mustChangePassword: true }));
   await client.query('BEGIN');
   const result = await bootstrapTenant(client, { tenantName: args.name.trim(), users });
+  // The Content Haus starter pricelist (editable placeholder prices; VAT and service charge 0).
+  await client.query(`SELECT ch.seed_pricelist(id) FROM business_unit WHERE tenant_id = $1 AND unit_type = 'content_studio'`, [result.tenantId]);
   await client.query('COMMIT');
   const slug = (await client.query('SELECT public_slug FROM tenant WHERE id = $1', [result.tenantId])).rows[0].public_slug;
   console.log(`Created "${args.name.trim()}". Public booking page: ${config.publicUrl}/book/${slug} (each unit is off until enabled).`);

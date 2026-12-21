@@ -8,7 +8,8 @@ import { parse } from '../lib/validate.js';
 import { HttpError, unauthorized } from '../lib/errors.js';
 import { SESSION_COOKIE } from '../middleware/context.js';
 
-const loginSchema = z.object({ email: z.email().max(254), password: z.string().min(1).max(200) });
+// "email" carries the email address or the username; both are matched by sec.auth_lookup.
+const loginSchema = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(200) });
 
 export function authRoutes() {
   const router = Router();
@@ -35,7 +36,7 @@ export function authRoutes() {
       const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
       if (!user || !ok || !user.is_active) {
         await c.query('SELECT sec.auth_record_failure($1, $2::inet, $3)', [email, ip, user?.user_id ?? null]);
-        return { error: unauthorized('Email or password is incorrect.') };
+        return { error: unauthorized('Email, username or password is incorrect.') };
       }
       await c.query('SELECT sec.auth_clear_failures($1, $2::inet)', [email, ip]);
       const token = newSessionToken();

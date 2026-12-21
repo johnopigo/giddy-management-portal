@@ -26,7 +26,8 @@ export function reportRoutes() {
     const data = await req.db(async (c) => {
       const units = (await c.query(
         `SELECT id, code, name, unit_type, management_model FROM business_unit
-          WHERE tenant_id = sec.current_tenant_id() AND is_active AND sec.has_scope(id, 'FIN') AND ($1::uuid IS NULL OR id = $1)
+          WHERE tenant_id = sec.current_tenant_id() AND (is_active OR sec.is_it_admin()) AND sec.has_scope(id, 'FIN') AND sec.has_perm('accounting.read', id) AND ($1::uuid IS NULL OR id = $1)
+            AND (sec.is_it_admin() OR EXISTS (SELECT 1 FROM portal_unit_visibility pv WHERE pv.business_unit_id = business_unit.id AND pv.visible))
           ORDER BY CASE unit_type WHEN 'apartments' THEN 1 WHEN 'food_beverage' THEN 2 WHEN 'content_studio' THEN 3 ELSE 4 END`,
         [q.unitId ?? null])).rows;
       const ids = units.map((u) => u.id);
