@@ -5,24 +5,25 @@ import { useLoad } from '../lib/useLoad.js';
 import { useSession } from '../session.jsx';
 import { ErrorNote, PageHeader } from '../components/ui.jsx';
 import { UnitPicker, formatMoney, formatQty, useSelectedUnit } from '../components/UnitPicker.jsx';
+import { isITAdministrator, unitAccess } from '../lib/permissions.js';
 import { changeDue, ticketTotals } from '../lib/pricing.js';
 
 const METHODS = [['cash', 'Cash'], ['card', 'Card / POS'], ['transfer', 'Bank transfer'], ['room', 'Charge to room']];
 
 export function TillPage() {
   const { me } = useSession();
-  const units = me.scope.filter((s) => s.access.FIN === 'write');
+  const units = me.scope.filter((s) => s.access.FIN === 'write' || (isITAdministrator(me) && s.access.FIN));
   const [unitId, setUnitId] = useSelectedUnit(units, 'till.unit');
   if (units.length === 0) return <><PageHeader title="Till" /><div className="card muted">You cannot take sales in any unit.</div></>;
   return (
     <>
       <PageHeader title="Till" actions={<UnitPicker units={units} value={unitId} onChange={setUnitId} />} />
-      {unitId && <Till key={unitId} unitId={unitId} />}
+      {unitId && <Till key={unitId} unitId={unitId} readOnly={unitAccess(me, unitId, 'FIN') !== 'write'} />}
     </>
   );
 }
 
-function Till({ unitId }) {
+function Till({ unitId, readOnly }) {
   const navigate = useNavigate();
   const [departmentId, setDepartmentId] = useState(() => { try { return localStorage.getItem(`till.dept.${unitId}`) ?? ''; } catch { return ''; } });
   const [locationId, setLocationId] = useState(() => { try { return localStorage.getItem(`till.loc.${unitId}`) ?? ''; } catch { return ''; } });
@@ -58,6 +59,7 @@ function Till({ unitId }) {
   const setPayment = (i, k, v) => setPayments(payments.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
 
   const complete = async () => {
+    if (readOnly) return;
     setBusy(true);
     setError(null);
     try {
@@ -77,7 +79,7 @@ function Till({ unitId }) {
 
   if (catalog.error) return <ErrorNote error={catalog.error} />;
   if (!catalog.data) return <p className="muted">Loading…</p>;
-  if (departments.length === 0) return <div className="card muted">You are not assigned to sell in any department of this unit.</div>;
+  if (!readOnly && departments.length === 0) return <div className="card muted">You are not assigned to sell in any department of this unit.</div>;
 
   const shown = catalog.data.items.filter((i) => !search || i.name.toLowerCase().includes(search.toLowerCase()) || i.sku.toLowerCase().startsWith(search.toLowerCase()));
 
@@ -103,7 +105,7 @@ function Till({ unitId }) {
           {shown.map((i) => {
             const out = i.is_stockable && locationId && Number(i.on_hand) <= 0;
             return (
-              <button key={i.id} className={`item-tile ${out ? 'out' : ''}`} onClick={() => add(i)} disabled={out}>
+              <button key={i.id} className={`item-tile ${out ? 'out' : ''}`} onClick={() => add(i)} disabled={out || readOnly}>
                 <strong>{i.name}</strong>
                 <span>{formatMoney(i.sell_price)}</span>
                 {i.is_stockable && locationId && <span className="muted small">{formatQty(i.on_hand)} {i.uom} in store</span>}
@@ -115,6 +117,8 @@ function Till({ unitId }) {
 
       <section className="card till-cart">
         <h2>Ticket</h2>
+        {readOnly && <p className="muted">Read-only access. Recorded transactions are available in Sales.</p>}
+        <fieldset disabled={readOnly} style={{border:0,padding:0,margin:0,minWidth:0}}>
         {cart.length === 0 && <p className="muted">Tap items to add them.</p>}
         {cart.map((l) => (
           <div key={l.itemId} className="cart-line">
@@ -165,6 +169,7 @@ function Till({ unitId }) {
           {busy ? 'Recording…' : `Complete sale ${formatMoney(totals.total)}`}
         </button>
         {cart.length > 0 && <button className="link" onClick={() => { setCart([]); setPayments([{ method: 'cash', amount: '', reference: '' }]); setDiscountPct(0); }}>Clear ticket</button>}
+        </fieldset>
       </section>
     </div>
   );

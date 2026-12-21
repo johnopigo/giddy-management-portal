@@ -197,6 +197,6 @@ test('the IT Administrator sees every unit and can use both switches; online boo
   const partner = await signIn('partner@test.local');
   assert.equal((await partner.put(`/api/org/business-units/${spa}/online-booking`, { enabled: true })).status, 200);
   assert.equal((await partner.put(`/api/org/business-units/${apt}/online-booking`, { enabled: false })).status, 404);
-  assert.equal((await it.get(`/api/org/business-units/${apt}/settings`)).body.length ?? 0, 0, 'IT still reads no unit settings');
+  assert.ok((await it.get(`/api/org/business-units/${apt}/settings`)).body.length>0,'IT reads unit settings');
   await it.put(`/api/org/business-units/${apt}/online-booking`, { enabled: false });
 });

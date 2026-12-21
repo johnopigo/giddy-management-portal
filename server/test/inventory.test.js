@@ -124,7 +124,8 @@ test('partnership walls: owner reads Spa stock but cannot move it; partner canno
   assert.equal((await post(owner, SPA(), { type: 'issue', itemId: oil.id, qty: 1, fromLocationId: spaStore.id })).status, 403);
   assert.deepEqual((await partner.get(`${FNB()}/balances`)).body, []);
   assert.equal((await post(partner, FNB(), { type: 'issue', itemId: water.id, qty: 1, fromLocationId: fnbMain.id })).status, 403);
-  assert.deepEqual((await it.get(`${FNB()}/balances`)).body, [], 'IT sees no stock');
+  assert.ok((await it.get(`${FNB()}/balances`)).body.length>0,'IT can inspect stock');
+  assert.equal((await post(it,FNB(),{type:'issue',itemId:water.id,qty:1,fromLocationId:fnbMain.id})).status,403);
 });
 
 test('stock movements across units are refused', async () => {

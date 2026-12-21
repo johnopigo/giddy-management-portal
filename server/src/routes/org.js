@@ -41,7 +41,7 @@ export function orgRoutes() {
                 bu.is_active, bu.row_version, coalesce(pv.visible, bu.unit_type = 'content_studio') AS portal_visible,
                 sec.unit_online_enabled(bu.id) AS online_enabled, sec.can_set_unit_online(bu.id) AS can_set_online
            FROM business_unit bu LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id = bu.id
-          WHERE coalesce(pv.visible, bu.unit_type = 'content_studio') OR (
+          WHERE sec.is_it_admin() OR coalesce(pv.visible, bu.unit_type = 'content_studio') OR (
             $1::boolean AND sec.can_switch_units()) ORDER BY bu.name`, [req.query.includeHidden === '1'])).rows,
       branches: (await c.query('SELECT id, name, address, is_active FROM branch ORDER BY name')).rows,
       departments: (await c.query(
