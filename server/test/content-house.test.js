@@ -47,7 +47,7 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   assert.deepEqual(bgs.map((b) => [b.name, Number(b.price)]), [
     ['The Russet', 25000], ['The Moss', 20000], ['Dusk', 25000], ['Halo', 20000], ['The Ivory', 20000], ['The Nook', 20000],
     ['Flip', 15000], ['Flip II', 15000], ['Flip & Flip II', 25000], ['Backdrop', 20000],
-    ['Christmas Shoot · Individual', 30000], ['Christmas Shoot · Group (up to 5)', 40000]]);
+    ['Christmas Shoot · Individual', 30000], ['Christmas Shoot · Group (up to 5)', 40000], ['Full House', 135000]]);
   assert.ok(bgs.every((b) => b.price_confirmed && b.online_bookable && b.photo_url), 'confirmed, on the public page, with a photo');
   assert.equal(p.settings.promoUntil, '2026-12-31');
   assert.equal(p.settings.depositPct, 75);
@@ -72,7 +72,7 @@ test('the pricelist: the real sets at their promo prices, extras and the 5% pack
   extras = q.extras;
   assert.equal(Number(bg('The Nook').price), 18000);
   assert.equal(bg('The Nook').price_confirmed, true, 'saving a price confirms it');
-  assert.equal(q.backgrounds.length, 13);
+  assert.equal(q.backgrounds.length, 14);
   assert.equal(q.settings.vatPct, 0);
   const board = (await desk.api.get(`${U()}/board?date=${D}`)).body;
   assert.equal(board.backgrounds.length, 9, 'a switched-off background is not sold; Flip and Flip II are one row and Christmas Shoot is one row');

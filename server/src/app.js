@@ -40,11 +40,14 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(express.json({
+  const ordinaryJson = express.json({
     limit: '200kb',
     // Paystack signs the exact bytes it sends, so the webhook needs the raw body.
     verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/public/paystack/webhook')) req.rawBody = buf; },
-  }));
+  });
+  // Expense receipts are parsed with a bounded, larger limit only after authentication.
+  app.use((req,res,next) => req.method === 'POST' && /^\/api\/finance\/(?:cashier\/)?[0-9a-f-]{36}\/expenses\/?$/i.test(req.path)
+    ? next() : ordinaryJson(req,res,next));
   app.use(cookieParser());
   app.use(rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 600, standardHeaders: 'draft-8', legacyHeaders: false }));
   app.use(requestContext);

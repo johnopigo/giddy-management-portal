@@ -238,7 +238,7 @@ export function contentHouseRoutes() {
       if (b.name || b.isActive !== undefined) {
         await c.query(
           `UPDATE bookable_resource SET name = coalesce($2, name), is_active = coalesce($3, is_active)
-            WHERE id IN (SELECT resource_id FROM service_resource WHERE service_id = $1)`, [id, b.name ?? null, b.isActive ?? null]);
+            WHERE id IN (SELECT sr.resource_id FROM service_resource sr JOIN bookable_service sv ON sv.id=sr.service_id WHERE sr.service_id = $1 AND sv.code <> 'FULLHOUSE')`, [id, b.name ?? null, b.isActive ?? null]);
       }
     });
     res.status(204).end();
@@ -339,7 +339,7 @@ export function contentHouseRoutes() {
       const backgrounds = (await c.query(
         `SELECT s.id AS service_id,
                 CASE WHEN (SELECT count(*) FROM service_resource o JOIN bookable_service os ON os.id = o.service_id
-                            WHERE o.resource_id = r.id AND os.sales_background AND os.is_active) > 1 THEN r.name ELSE s.name END AS name,
+                            WHERE o.resource_id = r.id AND os.sales_background AND os.is_active AND os.code <> 'FULLHOUSE') > 1 THEN r.name ELSE s.name END AS name,
                 s.price, s.min_slots AS min_hours, s.max_slots AS max_hours, r.id AS resource_id,
                 coalesce((SELECT jsonb_agg(jsonb_build_object('opens', to_char(h.opens, 'HH24:MI'),
                                   'closes', CASE WHEN h.closes = '24:00' THEN '24:00' ELSE to_char(h.closes, 'HH24:MI') END) ORDER BY h.opens)
@@ -355,9 +355,9 @@ export function contentHouseRoutes() {
            FROM bookable_service s
            JOIN LATERAL (SELECT sr.resource_id FROM service_resource sr WHERE sr.service_id = s.id ORDER BY sr.role LIMIT 1) x ON true
            JOIN bookable_resource r ON r.id = x.resource_id
-          WHERE s.business_unit_id = $1 AND s.sales_background AND s.is_active
+          WHERE s.business_unit_id = $1 AND s.sales_background AND s.is_active AND s.code <> 'FULLHOUSE'
             AND NOT EXISTS (SELECT 1 FROM service_resource o JOIN bookable_service os ON os.id = o.service_id
-                             WHERE o.resource_id = r.id AND os.sales_background AND os.is_active AND os.id <> s.id
+                             WHERE o.resource_id = r.id AND os.sales_background AND os.is_active AND os.code <> 'FULLHOUSE' AND os.id <> s.id
                                AND (os.sort_order, os.id::text) < (s.sort_order, s.id::text))
           ORDER BY s.sort_order, r.id`, [businessUnitId, date])).rows;
       const tz = (await c.query('SELECT time_zone FROM business_unit WHERE id = $1', [businessUnitId])).rows[0]?.time_zone;

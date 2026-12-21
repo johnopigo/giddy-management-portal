@@ -218,12 +218,13 @@ function NewSale({ unitId, rights, params }) {
   const extras = pl?.extras.filter((x) => x.is_active) ?? [];
   const pkg = pl?.packages.filter((x) => x.is_active).sort((a, b) => b.min_backgrounds - a.min_backgrounds)
     .find((x) => chosen.length >= x.min_backgrounds);
-  const applied = usePackage && pkg ? pkg : null;
+  const fullHouse = backgrounds.some(b => b.code === 'FULLHOUSE' && chosen.includes(b.service_id));
+  const applied = !fullHouse && usePackage && pkg ? pkg : null;
   const totals = useMemo(() => saleTotals({
     backgrounds: backgrounds.filter((b) => chosen.includes(b.service_id)).map((b) => ({ name: b.name, price: Number(b.price), hours })),
     extras: extras.filter((x) => qty[x.id] > 0).map((x) => ({ name: x.name, price: Number(x.price), qty: qty[x.id] })),
-    discountPct: applied ? Number(applied.discount_pct) : 0, vatPct: pl?.settings.vatPct ?? 0,
-  }), [backgrounds, extras, chosen, hours, qty, applied, pl]);
+    discountPct: fullHouse ? 10 : applied ? Number(applied.discount_pct) : 0, vatPct: pl?.settings.vatPct ?? 0,
+  }), [backgrounds, extras, chosen, hours, qty, applied, pl, fullHouse]);
 
   useEffect(() => { setPayAmount(totals.total ? String(totals.total) : ''); }, [totals.total]);
 
@@ -231,7 +232,7 @@ function NewSale({ unitId, rights, params }) {
   for (let m = 8 * 60; m <= 21 * 60; m += 30) startOptions.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
   if (date === todayIn(TZ)) startOptions.unshift('now');
 
-  const toggle = (id) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const toggle = (id) => setChosen((c) => c.includes(id) ? c.filter(x => x !== id) : [...c,id]);
   const setExtra = (id, n) => setQty((q) => ({ ...q, [id]: Math.max(0, n) }));
 
   const startsAt = () => {
@@ -301,9 +302,9 @@ function NewSale({ unitId, rights, params }) {
           </div>
           <div className="ch-bg-grid">
             {backgrounds.map((b) => (
-              <button key={b.service_id} className={`ch-bg ${chosen.includes(b.service_id) ? 'on' : ''}`} onClick={() => toggle(b.service_id)} aria-pressed={chosen.includes(b.service_id)}>
+              <button key={b.service_id} className={`ch-bg ${chosen.includes(b.service_id) ? 'on' : ''}`} onClick={() => toggle(b.service_id)} disabled={!chosen.includes(b.service_id) && (fullHouse || (b.code === 'FULLHOUSE' && chosen.length > 0))} aria-pressed={chosen.includes(b.service_id)}>
                 <span className="ch-bg-name">{b.name}</span>
-                <span className="ch-bg-price">{naira(b.price)}<span className="muted small"> /hr</span></span>
+                <span className="ch-bg-price">{b.code === 'FULLHOUSE' ? <><del>{naira(b.price)}</del> {naira(Number(b.price)*0.9)}</> : naira(b.price)}<span className="muted small"> /hr</span></span>
                 {!b.price_confirmed && <Badge tone="warn">Placeholder price</Badge>}
                 {chosen.includes(b.service_id) && <span className="ch-check"><Icon name="check" size={16} /></span>}
               </button>
@@ -355,7 +356,7 @@ function NewSale({ unitId, rights, params }) {
           <div className="totals">
             {totals.lines.map((l, i) => <div key={i}><span>{l.label}</span><span>{naira(l.amount)}</span></div>)}
             {totals.lines.length === 0 && <div className="muted small">Pick backgrounds or extras.</div>}
-            {totals.discount > 0 && <div className="good-text"><span>{applied.name} −{Number(applied.discount_pct)}%</span><span>−{naira(totals.discount)}</span></div>}
+            {totals.discount > 0 && <div className="good-text"><span>{fullHouse ? 'Full House −10%' : `${applied.name} −${Number(applied.discount_pct)}%`}</span><span>−{naira(totals.discount)}</span></div>}
             {totals.vat > 0 && <div><span>VAT {pl.settings.vatPct}%</span><span>{naira(totals.vat)}</span></div>}
             <div className="grand"><span>Total</span><span>{naira(totals.total)}</span></div>
           </div>

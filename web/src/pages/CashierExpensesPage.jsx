@@ -32,7 +32,7 @@ function CashierDay({unit,refresh}) {
       <ErrorNote error={own.error}/>
       {own.loading?<p className="muted">Loading…</p>:own.data?.length?<div className="table-wrap"><table>
         <thead><tr><th>Reference</th><th>Description</th><th>Category</th><th className="num">Amount</th><th>Status</th></tr></thead>
-        <tbody>{own.data.map(e=><tr key={e.id}><td>#{e.id}</td><td>{e.memo}</td><td>{e.account}</td><td className="num">{formatMoney(e.amount)}</td><td><Badge tone="good">Posted</Badge></td></tr>)}</tbody>
+        <tbody>{own.data.map(e=><tr key={e.id}><td>#{e.id}</td><td>{e.memo}{e.has_receipt&&<> · <a href={'/api/finance/receipts/'+e.id}>Receipt</a></>}</td><td>{e.account}</td><td className="num">{formatMoney(e.amount)}</td><td><Badge tone="good">Posted</Badge></td></tr>)}</tbody>
       </table></div>:<p className="muted">No expenses recorded by you today.</p>}
     </section>
   </>;

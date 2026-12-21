@@ -54,7 +54,7 @@ export function studioRoutes(router, writes, h) {
   // never hold the two sides in the same hour.
   const setsOf = async (c, unitId) => {
     const rows = (await c.query(
-      `SELECT s.id, s.name, s.description, s.price, s.min_slots, s.max_slots, s.photo_url, s.accent, s.sort_order, s.whole_set,
+      `SELECT s.id, s.code, s.name, s.description, s.price, s.min_slots, s.max_slots, s.photo_url, s.accent, s.sort_order, s.whole_set,
               r.id AS resource_id, r.name AS resource_name
          FROM bookable_service s
          JOIN LATERAL (SELECT sr.resource_id FROM service_resource sr WHERE sr.service_id = s.id ORDER BY sr.role LIMIT 1) x ON true
@@ -62,7 +62,7 @@ export function studioRoutes(router, writes, h) {
         WHERE s.business_unit_id = $1 AND s.sales_background AND s.online_bookable AND s.is_active
         ORDER BY s.sort_order, s.name`, [unitId])).rows;
     const spaces = new Map();
-    for (const s of rows) {
+    for (const s of rows.filter(s => s.code !== 'FULLHOUSE')) {
       if (!spaces.has(s.resource_id)) spaces.set(s.resource_id, []);
       spaces.get(s.resource_id).push(s);
     }
@@ -89,6 +89,11 @@ export function studioRoutes(router, writes, h) {
         photo: services.find((s) => s.photo_url)?.photo_url ?? null, accent: services.find((s) => s.accent)?.accent ?? null,
         options: services.map((s) => option(s, multi ? (s.name.split(' · ')[1] ?? s.name) : 'Session')),
       });
+    }
+    for (const s of rows.filter(s => s.code === 'FULLHOUSE')) {
+      cards.push({ id:s.id, resourceId:s.id, name:s.name, description:s.description, photo:s.photo_url, accent:s.accent,
+        fullHouse:true, regularPrice:Number(s.price), discountPct:10,
+        options:[{...option(s,'Session'),price:Math.round(Number(s.price)*90)/100}] });
     }
     return cards.map((card, i) => {
       const options = card.options.sort((a, b) => a.price - b.price);
@@ -152,7 +157,7 @@ export function studioRoutes(router, writes, h) {
       for (const s of sets) {
         const svc = s.options[0].serviceId;
         const all = (await c.query(
-          `SELECT gs AT TIME ZONE $3 AS starts_at
+          `SELECT DISTINCT gs AT TIME ZONE $3 AS starts_at
              FROM service_resource sr JOIN resource_hours h ON h.resource_id = sr.resource_id AND h.weekday = extract(isodow FROM $2::date)
              CROSS JOIN LATERAL generate_series($2::date + h.opens, $2::date + h.closes - interval '60 minutes', interval '60 minutes') gs
             WHERE sr.service_id = $1 ORDER BY 1`, [svc, q.date, unit.time_zone])).rows.map((r) => r.starts_at.toISOString());
