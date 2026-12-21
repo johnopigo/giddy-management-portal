@@ -23,6 +23,7 @@ import { RequestsPage } from './pages/RequestsPage.jsx';
 import { TillPage } from './pages/TillPage.jsx';
 import { SalesPage, TicketPage } from './pages/SalesPage.jsx';
 import { FinancePage } from './pages/FinancePage.jsx';
+import { CashierExpensesPage } from './pages/CashierExpensesPage.jsx';
 import { RecipesPage } from './pages/RecipesPage.jsx';
 import { ProductionPage } from './pages/ProductionPage.jsx';
 import { FrontDeskPage } from './pages/FrontDeskPage.jsx';
@@ -70,6 +71,7 @@ function Gate() {
         <Route path="/sales" element={<SalesPage />} />
         <Route path="/sales/:unitId/:id" element={<TicketPage />} />
         <Route path="/books" element={<FinancePage />} />
+        <Route path="/expenses" element={<CashierExpensesPage />} />
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/production" element={<ProductionPage />} />
         <Route path="/front-desk" element={<FrontDeskPage />} />

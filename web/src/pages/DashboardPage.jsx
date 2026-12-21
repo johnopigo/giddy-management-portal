@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { todayIn } from '../lib/time.js';
 import { AccessPill, Badge, formatDateTime } from '../components/ui.jsx';
-import { DATA_CLASS_LABELS, UNIT_TYPE_LABELS } from '../lib/permissions.js';
+import { DATA_CLASS_LABELS, UNIT_TYPE_LABELS, hasAnyUnitPermission } from '../lib/permissions.js';
 import { Icon } from '../components/Icon.jsx';
 import { navItemsFor } from '../components/Layout.jsx';
 import { useNotifications } from '../components/Notifications.jsx';
@@ -26,7 +26,7 @@ export function DashboardPage() {
   const { me } = useSession();
   const active = me.assignments.filter((a) => a.status === 'active');
   const pending = me.assignments.filter((a) => a.status === 'pending_approval');
-  const hasFin = me.scope.some((u) => u.access.FIN);
+  const hasFin = me.scope.some((u) => u.access.FIN) && hasAnyUnitPermission(me, 'accounting.read');
   const today = todayIn(TZ);
   const summary = useLoad(() => (hasFin ? api.get(`/api/reports/summary?from=${today}&to=${today}`) : Promise.resolve(null)), [today, hasFin]);
   const quick = navItemsFor(me).filter((i) => i.to !== '/').slice(0, 9);
