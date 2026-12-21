@@ -11,7 +11,7 @@ One web platform for the four businesses of ORA Lifestyle and Hospitality Ltd. (
 
 The Owner has full control of the three owner-managed units and sees **everything** in the Spa, read-only (health records included; every view is logged).
 The Spa Partner has full control of the Spa and **no access** to the other units.
-IT manages user accounts everywhere but sees **no business data**.
+IT manages user accounts everywhere and has dedicated **read-only Accounting** access to owner-managed units. Cashiers can record daily expenses in their assigned units without access to full Accounting.
 
 These rules are enforced inside PostgreSQL with row-level security, so they hold even if
 the application code has a bug. See [docs/architecture.md](docs/architecture.md).

@@ -38,7 +38,7 @@ test('spa partner reads and writes Spa settings only', async () => {
   }
 });
 
-test('IT admin sees no business data in any unit', async () => {
+test('IT admin has no general business-data scope (dedicated accounting permission is separate)', async () => {
   for (const unit of ['APARTMENTS', 'FNB', 'STUDIO', 'SPA']) {
     assert.deepEqual((await it.get(settingsUrl(unit))).body, [], unit);
   }

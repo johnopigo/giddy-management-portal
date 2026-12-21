@@ -100,7 +100,7 @@ test('appointments, daily series and best sellers', async () => {
 
 test('everyone sees only the units whose finances they may read', async () => {
   assert.deepEqual((await report(partner)).body.units.map((u) => u.code), ['SPA']);
-  assert.deepEqual((await report(cashier.api)).body.units.map((u) => u.code), ['FNB']);
+  assert.deepEqual((await report(cashier.api)).body.units, [], 'cashier has operational sales access, not financial reports');
   assert.deepEqual((await report(it)).body.units, []);
   assert.deepEqual((await report(owner, `&unitId=${seed.units.STUDIO}`)).body.units.map((u) => u.code), ['STUDIO']);
 });

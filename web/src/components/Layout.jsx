@@ -13,7 +13,7 @@ function buildNav(me) {
   const items = [
     { group: 'Overview', to: '/', label: 'Dashboard', icon: 'dashboard', show: true, end: true },
     { group: 'Overview', to: '/messages', label: 'Messages', icon: 'mail', show: true },
-    { group: 'Overview', to: '/reports', label: 'Reports', icon: 'reports', show: hasClass('FIN') },
+    { group: 'Overview', to: '/reports', label: 'Reports', icon: 'reports', show: hasClass('FIN') && hasAnyUnitPermission(me, 'accounting.read') },
     { group: 'Front of house', to: '/front-desk', label: 'Front desk', icon: 'frontDesk', show: me.scope.some((s) => s.unit_type === 'apartments' && s.access.OPS) },
     { group: 'Front of house', to: '/appointments', label: 'Appointments', icon: 'calendar', show: me.scope.some((s) => ['spa', 'content_studio'].includes(s.unit_type) && s.access.OPS) },
     { group: 'Front of house', to: '/content-house', label: 'Content Haus', icon: 'sparkle', show: me.scope.some((s) => s.unit_type === 'content_studio' && (s.access.FIN || s.access.CFG)) },
@@ -28,7 +28,8 @@ function buildNav(me) {
     { group: 'Stock', to: '/catalog', label: 'Catalogue', icon: 'catalogue', show: hasClass('OPS') || hasClass('CFG') },
     { group: 'Money', to: '/procurement', label: 'Purchasing', icon: 'purchasing', show: hasClass('FIN') },
     { group: 'Money', to: '/suppliers', label: 'Suppliers', icon: 'suppliers', show: hasClass('FIN') || hasClass('CFG') },
-    { group: 'Money', to: '/books', label: 'Books', icon: 'books', show: hasClass('FIN') },
+    { group: 'Money', to: '/expenses', label: 'Record expenses', icon: 'receipt', show: hasAnyUnitPermission(me, 'expenses.record') },
+    { group: 'Money', to: '/books', label: 'Accounting', icon: 'books', show: hasAnyUnitPermission(me, 'accounting.read') },
     { group: 'Money', to: '/partnership', label: 'Partnership', icon: 'partnership', show: me.scope.some((s) => s.management_model === 'partnership' && s.access.FIN) },
     { group: 'Administration', to: '/organisation', label: 'Organisation', icon: 'organisation', show: true },
     { group: 'Administration', to: '/users', label: 'Users & roles', icon: 'users', show: canSeeUsers },

@@ -1,0 +1,17 @@
+/* Accounting uses the same shell, tokens, Inter font, tabs, cards and tables as the portal. */
+.accounting-filters { margin: 0 0 18px; }
+.accounting-filters label { margin-bottom: 0; }
+.accounting-chart { display: grid; grid-template-columns: minmax(72px,auto) minmax(0,1fr); gap: 10px; margin: 22px 0 32px; height: 190px; }
+.accounting-axis { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); text-align: right; font-size: 0.75rem; }
+.accounting-plot { position: relative; display: flex; gap: 10px; background: repeating-linear-gradient(to top, var(--line) 0, var(--line) 1px, transparent 1px, transparent 50%); border-top: 1px solid var(--line); }
+.accounting-zero { position:absolute; left:0; right:0; border-top:1px solid var(--muted); }
+.accounting-month { flex:1; min-width:0; position:relative; }
+.accounting-bars { height:100%; position:relative; }
+.accounting-bar { position:absolute; width:35%; border-radius:4px 4px 0 0; }
+.accounting-bar.revenue { left:12%; background:var(--brand); }
+.accounting-bar.expense { right:12%; background:#cbb58a; }
+.accounting-month-label { position:absolute; top:calc(100% + 7px); width:100%; text-align:center; font-size:0.78rem;color:var(--muted); }
+.accounting-legend { display:flex; gap:12px; flex-wrap:wrap; font-size:0.78rem; color:var(--muted); }
+.accounting-legend span::before { content:''; display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:2px; background:var(--brand); }
+.accounting-legend .accounting-expense::before { background:#cbb58a; }
+@media(max-width:560px){ .accounting-chart { height:165px; gap:5px; } .accounting-plot { gap:4px; } .accounting-filters label { flex-wrap:wrap; } }
