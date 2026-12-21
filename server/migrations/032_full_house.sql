@@ -150,7 +150,7 @@ BEGIN
          description = 'Two or more sets held for the same hours; the customer moves between them. Each set is priced separately, then 5% off.'
    WHERE business_unit_id = bu.id AND code = 'MULTI' AND name = 'Multi-background package';
   PERFORM ch.ensure_full_house(p_bu);
-END $;
+END $$;
 
 
 CREATE OR REPLACE FUNCTION ch.create_sale(p_bu uuid, p_customer uuid, p_package uuid, p_backgrounds jsonb, p_extras jsonb,
