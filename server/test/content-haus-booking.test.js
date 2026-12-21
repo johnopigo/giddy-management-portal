@@ -45,7 +45,9 @@ test('the page lists the sets with photos, colours and promo prices; Flip and Fl
   site = r.body;
   assert.deepEqual(site.sets.map((s) => [s.number, s.name, s.fromPrice]), [
     [1, 'The Russet', 25000], [2, 'The Moss', 20000], [3, 'Dusk', 25000], [4, 'Halo', 20000], [5, 'The Ivory', 20000],
-    [6, 'The Nook', 20000], [7, 'Flip', 15000], [8, 'Flip II', 15000], [9, 'Backdrop', 20000], [10, 'Christmas Shoot', 30000]]);
+    [6, 'The Nook', 20000], [7, 'Flip', 15000], [8, 'Flip II', 15000], [9, 'Backdrop', 20000], [10, 'Christmas Shoot', 30000], [11, 'Full House', 121500]]);
+  assert.equal(set('Full House').regularPrice,135000);
+  assert.equal(set('Full House').discountPct,10);
   assert.deepEqual(set('Flip').options.map((o) => [o.label, o.price]), [['Flip only', 15000], ['Both sides', 25000]]);
   assert.deepEqual(set('Flip II').options.map((o) => [o.label, o.price]), [['Flip II only', 15000], ['Both sides', 25000]]);
   assert.deepEqual(set('Christmas Shoot').options.map((o) => [o.label, o.price]), [['Individual', 30000], ['Group (up to 5)', 40000]]);
@@ -256,6 +258,25 @@ test('a guest who closed the payment page can start a new one while the hold run
   const paid = await pay({ token: r.body.token, paymentUrl: again.body.paymentUrl });
   assert.equal(Number(paid.paid), 15000);
 });
+
+test('Full House holds all existing booths, applies 10% once and rejects stacking', async () => {
+  const date=day(20);
+  const full={serviceId:svc('Full House'), startsAt:at(date,'10:00'),hours:1};
+  const other={serviceId:svc('The Moss'), startsAt:at(date,'11:00'),hours:1};
+  assert.equal((await book([full,other])).status,400);
+  const r=await book([full]);
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  assert.equal(r.body.total,121500);
+  assert.equal(r.body.discount,13500);
+  assert.equal(r.body.deposit,91125);
+  const a=(await pub.get(`/${slug}/studio/availability?date=${date}`)).body;
+  for(const s of site.sets) assert.equal(a.sets[s.id].find(x=>x.startsAt===new Date(full.startsAt).toISOString()).free,false,s.name);
+  assert.equal((await book([{...other,startsAt:full.startsAt}])).status,409);
+  const individual=await book([other]);
+  assert.equal(individual.status,201,JSON.stringify(individual.body));
+  assert.equal((await book([{...full,startsAt:other.startsAt}])).status,409);
+});
+
 
 test('limits: a guest may hold only a few unpaid bookings; the test page is not open without online booking', async () => {
   await ownerQuery(`UPDATE business_unit_setting SET value = '1' WHERE business_unit_id = $1 AND key = 'online.max_open_per_guest'`, [seed.units.STUDIO]);

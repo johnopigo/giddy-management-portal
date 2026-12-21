@@ -1,7 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { parse } from '../lib/validate.js';
-import { badRequest, forbidden } from '../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
 
 const unitParam = z.object({ businessUnitId: z.uuid() });
 const periodParams = z.object({ businessUnitId: z.uuid(), id: z.uuid() });
@@ -23,7 +23,28 @@ const expenseSchema = z.object({
   payment: z.enum(['1000','1020']), amount: z.number().positive().max(999999999999.99)
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 0.01, 'Use no more than two decimal places'),
   memo: z.string().trim().min(2).max(300), reference: z.uuid(),
+  receipt: z.object({type:z.enum(['application/pdf','image/jpeg','image/png','image/webp']),data:z.string().min(4).max(6990508)}).optional(),
 });
+const receiptJson = express.json({limit:'7mb'});
+function receiptBytes(receipt) {
+  if (!receipt) return null;
+  const bytes=Buffer.from(receipt.data,'base64');
+  if (bytes.length<1 || bytes.length>5*1024*1024 || bytes.toString('base64')!==receipt.data)
+    throw badRequest('Receipt is invalid or larger than 5 MB.');
+  const head=bytes.subarray(0,12);
+  const valid=receipt.type==='application/pdf' ? head.subarray(0,5).toString()==='%PDF-' :
+    receipt.type==='image/jpeg' ? head.subarray(0,3).equals(Buffer.from([255,216,255])) :
+    receipt.type==='image/png' ? head.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) :
+    head.subarray(0,4).toString()==='RIFF' && head.subarray(8,12).toString()==='WEBP';
+  if(!valid) throw badRequest('Receipt does not match the selected file type.');
+  return bytes;
+}
+async function recordExpense(c,businessUnitId,p,bytes) {
+  const id=(await c.query('SELECT fin.record_expense($1,$2,$3,$4,$5,$6,$7)::text AS id',
+    [businessUnitId,p.date,p.account,p.payment,p.amount,p.memo,p.reference])).rows[0].id;
+  if(bytes) await c.query('INSERT INTO expense_receipt (journal_entry_id,tenant_id,content_type,contents) VALUES ($1,sec.current_tenant_id(),$2,$3)',[id,p.receipt.type,bytes]);
+  return id;
+}
 const range = (req) => {
   const q = parse(accountingQuery, req.query);
   if (q.from > q.to || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 > 365)
@@ -104,6 +125,7 @@ export function financeRoutes() {
         SELECT e.id::text AS id, to_char(e.entry_date,'YYYY-MM-DD') AS date,
                e.source_doc_type, e.source_doc_id, e.memo, bu.name AS unit,
                e.reverses_entry_id::text AS reverses_entry_id,
+               EXISTS(SELECT 1 FROM expense_receipt r WHERE r.journal_entry_id=e.id) AS has_receipt,
                coalesce(sum(l.debit),0) AS amount,
                coalesce(sum(l.credit-l.debit) FILTER (WHERE a.account_type='revenue'),0) AS revenue,
                coalesce(sum(l.debit-l.credit) FILTER (WHERE a.account_type='expense'),0) AS expenses
@@ -137,7 +159,8 @@ export function financeRoutes() {
       if(!allowed) throw forbidden();
       return (await c.query(`
         SELECT e.id::text AS id, e.memo, to_char(e.entry_date,'YYYY-MM-DD') AS date,
-               a.name AS account, l.debit AS amount, e.posted_at
+               a.name AS account, l.debit AS amount, e.posted_at,
+               EXISTS(SELECT 1 FROM expense_receipt r WHERE r.journal_entry_id=e.id) AS has_receipt
           FROM journal_entry e JOIN business_unit bu ON bu.id=e.business_unit_id
           JOIN journal_line l ON l.journal_entry_id=e.id JOIN ledger_account a ON a.id=l.account_id
          WHERE e.business_unit_id=$1 AND e.source_doc_type='manual_expense'
@@ -146,9 +169,10 @@ export function financeRoutes() {
     });
     res.json(rows);
   });
-  router.post('/cashier/:businessUnitId/expenses', async (req,res) => {
+  router.post('/cashier/:businessUnitId/expenses', receiptJson, async (req,res) => {
     const {businessUnitId}=parse(unitParam,req.params);
     const p=parse(expenseSchema,req.body);
+    const bytes=receiptBytes(p.receipt);
     const id=await req.db(async c => {
       const allowed=(await c.query(`
         SELECT 1 FROM business_unit bu LEFT JOIN portal_unit_visibility pv ON pv.business_unit_id=bu.id
@@ -156,23 +180,32 @@ export function financeRoutes() {
           AND coalesce(pv.visible,bu.unit_type='content_studio') AND sec.has_perm('expenses.record',bu.id)
           AND $2::date=(now() AT TIME ZONE bu.time_zone)::date`,[businessUnitId,p.date])).rowCount;
       if(!allowed) throw forbidden('Cashier expenses are limited to assigned units and the current business day.');
-      return (await c.query('SELECT fin.record_expense($1,$2,$3,$4,$5,$6,$7)::text AS id',
-        [businessUnitId,p.date,p.account,p.payment,p.amount,p.memo,p.reference])).rows[0].id;
+      return recordExpense(c,businessUnitId,p,bytes);
     });
     res.status(201).json({id});
   });
 
-  router.post('/:businessUnitId/expenses', async (req,res) => {
+  router.post('/:businessUnitId/expenses', receiptJson, async (req,res) => {
     const { businessUnitId } = parse(unitParam, req.params);
     const p = parse(expenseSchema,req.body);
+    const bytes=receiptBytes(p.receipt);
     const id = await req.db(async c => {
       const units = await accountingUnits(c,businessUnitId);
       if (!units[0]?.can_post) throw forbidden('You do not have permission to record expenses in this unit.');
-      return (await c.query(
-        'SELECT fin.record_expense($1,$2,$3,$4,$5,$6,$7)::text AS id',
-        [businessUnitId,p.date,p.account,p.payment,p.amount,p.memo,p.reference])).rows[0].id;
+      return recordExpense(c,businessUnitId,p,bytes);
     });
     res.status(201).json({id});
+  });
+
+  // Downloads are authenticated and RLS checks access to the associated expense on every request.
+  router.get('/receipts/:id', async (req,res) => {
+    const {id}=parse(z.object({id:z.string().regex(/^[1-9][0-9]{0,17}$/)}),req.params);
+    const receipt=await req.db(async c=>(await c.query('SELECT content_type,contents FROM expense_receipt WHERE journal_entry_id=$1',[id])).rows[0]);
+    if(!receipt) throw notFound('Receipt not found.');
+    const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[receipt.content_type];
+    res.set({'Content-Type':receipt.content_type,'Content-Disposition':`attachment; filename="expense-${id}.${ext}"`,
+      'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"});
+    res.send(receipt.contents);
   });
 
   // Trial balance: every account with its debit and credit totals and balance. Must sum to zero.
@@ -199,6 +232,7 @@ export function financeRoutes() {
     const rows = await req.db(async (c) => (await c.query(
       `SELECT e.id::int AS id, e.entry_date, e.source_doc_type, e.source_doc_id, e.memo, e.reverses_entry_id::int AS reverses_entry_id,
               sec.user_name(e.posted_by) AS posted_by_name, e.posted_at,
+              EXISTS(SELECT 1 FROM expense_receipt r WHERE r.journal_entry_id=e.id) AS has_receipt,
               (SELECT jsonb_agg(jsonb_build_object('code', a.code, 'name', a.name, 'debit', l.debit, 'credit', l.credit,
                                                    'counterparty', cp.name) ORDER BY l.debit DESC, a.code)
                  FROM journal_line l JOIN ledger_account a ON a.id = l.account_id

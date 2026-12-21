@@ -86,3 +86,26 @@ test('owner can record a paid expense, IT cannot close periods, partner cannot s
   assert.equal((await partner.get('/api/finance/overview'+range()+'&unitId='+seed.units.FNB)).status,403);
   assert.deepEqual((await partner.get('/api/finance/units')).body.map(u=>u.business_unit_id),[seed.units.SPA]);
 });
+
+test('optional receipt is posted atomically and visible only to permitted accounting users and its cashier',async()=>{
+  const url='/api/finance/cashier/'+seed.units.FNB+'/expenses';
+  const bytes=Buffer.from('%PDF-1.4\nreceipt test\n%%EOF');
+  const receipt={type:'application/pdf',data:bytes.toString('base64')};
+  const r=await cashier.api.post(url,{...body('Stationery',300),receipt});
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  const path='/api/finance/receipts/'+r.body.id;
+  assert.equal((await cashier.api.get(url)).body.find(e=>e.id===r.body.id).has_receipt,true);
+  for(const api of [owner,it,cashier.api]){
+    const dl=await api.get(path);
+    assert.equal(dl.status,200);
+    assert.match(dl.headers['content-disposition'],/^attachment/);
+    assert.equal(dl.headers['content-type'],'application/pdf');
+  }
+  assert.equal((await cashier2.api.get(path)).status,404);
+  assert.equal((await partner.get(path)).status,404);
+  const tx=(await it.get('/api/finance/transactions'+range()+'&unitId='+seed.units.FNB)).body;
+  assert.ok(tx.rows.find(t=>t.id===r.body.id).has_receipt);
+  const invalid=body('Invalid receipt',100);
+  assert.equal((await cashier.api.post(url,{...invalid,receipt:{...receipt,data:Buffer.from('not PDF').toString('base64')}})).status,400);
+  assert.equal((await ownerQuery('SELECT count(*)::int AS n FROM journal_entry WHERE source_doc_id=$1',[invalid.reference])).rows[0].n,0);
+});

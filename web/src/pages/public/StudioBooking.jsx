@@ -148,7 +148,7 @@ function Arch({ set, onPrev, onNext }) {
     <figure className="chs-arch" ref={ref} onPointerMove={move} onPointerLeave={() => setTilt({ x: 0, y: 0 })}
       style={{ '--tx': tilt.x, '--ty': tilt.y }}>
       <div className="chs-arch-frame">
-        {set.photo && <img key={set.photo} src={set.photo} alt={`${set.name} set at ORÄ Content Haus`} />}
+        {set.photo && <img key={set.photo} src={set.photo} alt={set.fullHouse ? 'Illustrative multi-set photography studio' : `${set.name} set at ORÄ Content Haus`} />}
         {set.photo && <Paper key={`p-${set.photo}`} photo={set.photo} className="arch" />}
         <div className="chs-arch-shine" />
       </div>
@@ -179,7 +179,7 @@ function Story({ set, promo, paper, onPaper }) {
       <h1 className="chs-name">{set.name}</h1>
       <p className="chs-desc">{set.description}</p>
       <div className="chs-price">
-        {set.options.length > 1
+        {set.fullHouse ? <span><del>{naira(set.regularPrice)}</del> <b>{naira(set.fromPrice)}</b> per 60-minute session · {set.discountPct}% off</span> : set.options.length > 1
           ? set.options.map((o) => <span key={o.serviceId}><b>{naira(o.price)}</b> {set.sides ? o.label : o.label.toLowerCase()}</span>)
           : <span><b>{naira(set.fromPrice)}</b> per 60-minute session</span>}
       </div>
@@ -538,7 +538,8 @@ export function StudioBooking() {
   const serviceId = option[set.id] ?? set.options[0].serviceId;
   const opt = set.options.find((o) => o.serviceId === serviceId);
   const daySlots = avail[date]?.[set.id] ?? (avail[date] === null || avail[date] === undefined ? null : []);
-  const inPlan = (iso) => plan.some((p) => (p.resourceId ?? p.setId) === (set.resourceId ?? set.id) && new Date(iso) >= new Date(p.startsAt) && new Date(iso) < new Date(plusHours(p.startsAt, p.hours)));
+  const fullHouseConflict = plan.some(p => set.fullHouse || sets.find(s => s.id === p.setId)?.fullHouse);
+  const inPlan = (iso) => fullHouseConflict || plan.some((p) => (p.resourceId ?? p.setId) === (set.resourceId ?? set.id) && new Date(iso) >= new Date(p.startsAt) && new Date(iso) < new Date(plusHours(p.startsAt, p.hours)));
   const usable = (i) => daySlots?.[i] && daySlots[i].free && !inPlan(daySlots[i].startsAt) && new Date(daySlots[i].startsAt).getTime() > Date.now();
   const startIdx = daySlots?.findIndex((s) => s.startsAt === start) ?? -1;
   const maxRun = (() => {
@@ -638,6 +639,8 @@ export function StudioBooking() {
               ))}
             </div>
           )}
+          {set.fullHouse && <p className="chs-hint">Full House is booked separately and holds every set for your session. The 10% discount is already included.</p>}
+          {fullHouseConflict && <p className="chs-hint">Remove the existing booking selection before adding Full House or another set.</p>}
           {set.sides && (
             <p className="chs-hint">{set.sides.join(' and ')} are the two sides of one set: one customer per session, the other side is never sold to someone else.</p>
           )}
@@ -704,7 +707,7 @@ export function StudioBooking() {
           {full && <p className="chs-hint">That is the most one online booking can hold ({MAX_ITEMS}). For more, please chat with us.</p>}
           {formError && <div className="chs-error" role="alert">{formError.message}</div>}
           <div className="chs-actions">
-            <button type="button" className="chs-btn ghost" disabled={!current || full} onClick={addCurrent}
+            <button type="button" className="chs-btn ghost" disabled={!current || full || set.fullHouse} onClick={addCurrent}
               title="Keep this and choose another set or time">＋ Add another set</button>
             <button type="button" className="chs-btn" disabled={items.length === 0} onClick={() => { setFormError(null); setStep('details'); setSheet(true); }}>
               {items.length > 1 ? `Continue · ${new Set(items.map((i) => i.setId)).size > 1 ? `${new Set(items.map((i) => i.setId)).size} sets` : `${items.length} times`}` : 'Continue'}
@@ -893,7 +896,7 @@ export function StudioBookingStatus() {
             ))}
           </ul>
           <div className="chs-totals">
-            {Number(b.discount) > 0 && <div className="chs-row good"><span>Multi-set package</span><span>−{nairaExact(b.discount)}</span></div>}
+            {Number(b.discount) > 0 && <div className="chs-row good"><span>{b.items.some(i => i.name === 'Full House' || i.name.startsWith('Full House ·')) ? 'Full House (10% off)' : 'Multi-set package'}</span><span>−{nairaExact(b.discount)}</span></div>}
             <div className="chs-row"><span>Total</span><span>{nairaExact(b.total)}</span></div>
             <div className="chs-row"><span>{paid ? 'Deposit paid' : 'Deposit due now'}</span><span>{nairaExact(paid ? b.paid : b.depositDue)}</span></div>
             {state !== 'released' && <div className="chs-row big"><span>Balance at the studio</span><span>{nairaExact(b.balanceDue)}</span></div>}

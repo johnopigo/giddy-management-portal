@@ -157,7 +157,7 @@ function Accounts({rows}) {
 function TransactionsTable({rows}) {
   return rows.length ? <div className="table-wrap"><table className="clean">
     <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th>Business unit</th><th>Type</th><th className="num">Posting amount</th><th>Status</th></tr></thead>
-    <tbody>{rows.map(r=><tr key={r.id}><td>{r.date}</td><td>#{r.id}</td><td>{r.memo || label(r.source_doc_type)}</td><td>{r.unit}</td><td>{label(r.source_doc_type)}</td><td className="num">{money(r.amount)}</td><td><Badge tone="good">{r.reverses_entry_id?'Reversal':'Posted'}</Badge></td></tr>)}</tbody>
+    <tbody>{rows.map(r=><tr key={r.id}><td>{r.date}</td><td>#{r.id}</td><td>{r.memo || label(r.source_doc_type)}{r.has_receipt&&<> · <a href={'/api/finance/receipts/'+r.id}>Receipt</a></>}</td><td>{r.unit}</td><td>{label(r.source_doc_type)}</td><td className="num">{money(r.amount)}</td><td><Badge tone="good">{r.reverses_entry_id?'Reversal':'Posted'}</Badge></td></tr>)}</tbody>
     </table></div> : <p className="muted">No journal entries in this period.</p>;
 }
 function TransactionList({params,month}) {
@@ -178,12 +178,21 @@ export function ExpenseForm({writers,onDone,cashier=false,day}) {
   const [payment,setPayment]=useState('1020');
   const [amount,setAmount]=useState('');
   const [memo,setMemo]=useState('');
+  const [receipt,setReceipt]=useState(null);
   const [reference]=useState(()=>crypto.randomUUID());
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState(null);
   const submit=async e=>{
     e.preventDefault(); if(busy)return; setBusy(true);setErr(null);
-    try {const response=await api.post('/api/finance/'+(cashier?'cashier/':'')+unit+'/expenses',{date,account,payment,amount:Number(amount),memo,reference});onDone(response.id);}
+    try {
+      let upload;
+      if(receipt){
+        if(receipt.size>5*1024*1024 || !['application/pdf','image/jpeg','image/png','image/webp'].includes(receipt.type)) throw new Error('Choose a PDF, JPG, PNG or WebP receipt up to 5 MB.');
+        const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('Could not read the receipt.'));reader.readAsDataURL(receipt);});
+        upload={type:receipt.type,data};
+      }
+      const response=await api.post('/api/finance/'+(cashier?'cashier/':'')+unit+'/expenses',{date,account,payment,amount:Number(amount),memo,reference,receipt:upload});onDone(response.id);
+    }
     catch(error){setErr(error);}finally{setBusy(false);}
   };
   return <section className="card"><h2>Record paid operating expense</h2><p className="muted small">Use only for an expense not already posted through purchasing, POS or another workflow. Creates a permanent balanced entry in an open period.</p>
@@ -194,6 +203,7 @@ export function ExpenseForm({writers,onDone,cashier=false,day}) {
       <label>Paid from<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="1020">Bank</option><option value="1000">Cash on hand</option></select></label>
       <label>Amount (₦)<input type="number" min="0.01" max="999999999999.99" step="0.01" required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
       <label>Description / receipt reference<input required minLength={2} maxLength={300} value={memo} onChange={e=>setMemo(e.target.value)}/></label>
+      <label className="full">Receipt (optional)<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setReceipt(e.target.files[0]??null)}/><small className="muted">PDF, JPG, PNG or WebP, up to 5 MB.</small></label>
       <div className="full"><button className="primary" disabled={busy}>{busy?'Posting…':'Post expense to ledger'}</button></div>
     </form></section>;
 }
@@ -271,7 +281,7 @@ function Journal({ unitId,from,to }) {
       {rows.data?.map((e) => (
         <div key={e.id} className="journal-entry">
           <div className="row spread">
-            <div><strong>#{e.id}</strong> {e.entry_date} · {e.memo || e.source_doc_type.replace('_', ' ')}
+            <div><strong>#{e.id}</strong> {e.entry_date} · {e.memo || e.source_doc_type.replace('_', ' ')}{e.has_receipt&&<> · <a href={'/api/finance/receipts/'+e.id}>Receipt</a></>}
               {e.reverses_entry_id && <Badge tone="warn">reverses #{e.reverses_entry_id}</Badge>}</div>
             <span className="muted small">{e.posted_by_name ?? 'System'} · {formatDateTime(e.posted_at)}</span>
           </div>
