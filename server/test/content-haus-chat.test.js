@@ -31,9 +31,9 @@ test('platform names and WhatsApp numbers are tidied up', () => {
   assert.equal(chatSource('myspace'), 'other');
   assert.equal(chatSource(''), 'direct');
   assert.equal(chatSource(undefined), 'direct');
-  assert.equal(waDigits('+234 910 006 4877'), '2349100064877');
-  assert.equal(waDigits('09100064877'), '2349100064877');
-  assert.equal(waDigits('00234-9100064877'), '2349100064877');
+  assert.equal(waDigits('+234 916 963 0009'), '2349169630009');
+  assert.equal(waDigits('09169630009'), '2349169630009');
+  assert.equal(waDigits('00234-9169630009'), '2349169630009');
   assert.equal(waDigits('12345'), null);
 });
 
@@ -44,12 +44,12 @@ test('managers set the WhatsApp number on the Pricelist; the public page shows i
   assert.equal(r.body.unit.id, seed.units.STUDIO);
 
   assert.equal((await manager.api.put(`${U()}/settings`, { chatWhatsapp: '12' })).status, 400);
-  assert.equal((await manager.api.put(`${U()}/settings`, { chatWhatsapp: '0910 006 4877' })).status, 204);
+  assert.equal((await manager.api.put(`${U()}/settings`, { chatWhatsapp: '0916 963 0009' })).status, 204);
   const pl = await manager.api.get(`${U()}/pricelist`);
-  assert.equal(pl.body.settings.chatWhatsapp, '+2349100064877', 'stored with + and the country code');
+  assert.equal(pl.body.settings.chatWhatsapp, '+2349169630009', 'stored with + and the country code');
 
   r = await pub.get(`/${slug}/chat`);
-  assert.equal(r.body.whatsapp, '2349100064877');
+  assert.equal(r.body.whatsapp, '2349169630009');
   assert.equal(r.body.bookingOpen, true);
 
   assert.equal((await desk.api.put(`${U()}/settings`, { chatWhatsapp: '+2348000000000' })).status >= 400, true, 'the desk cannot change it');

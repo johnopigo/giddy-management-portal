@@ -259,6 +259,25 @@ test('a guest who closed the payment page can start a new one while the hold run
   assert.equal(Number(paid.paid), 15000);
 });
 
+test('Full House holds all existing booths, applies 10% once and rejects stacking', async () => {
+  const date=day(20);
+  const full={serviceId:svc('Full House'), startsAt:at(date,'10:00'),hours:1};
+  const other={serviceId:svc('The Moss'), startsAt:at(date,'11:00'),hours:1};
+  assert.equal((await book([full,other])).status,400);
+  const r=await book([full]);
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  assert.equal(r.body.total,121500);
+  assert.equal(r.body.discount,13500);
+  assert.equal(r.body.deposit,91125);
+  const a=(await pub.get(`/${slug}/studio/availability?date=${date}`)).body;
+  for(const s of site.sets) assert.equal(a.sets[s.id].find(x=>x.startsAt===new Date(full.startsAt).toISOString()).free,false,s.name);
+  assert.equal((await book([{...other,startsAt:full.startsAt}])).status,409);
+  const individual=await book([other]);
+  assert.equal(individual.status,201,JSON.stringify(individual.body));
+  assert.equal((await book([{...full,startsAt:other.startsAt}])).status,409);
+});
+
+
 test('limits: a guest may hold only a few unpaid bookings; the test page is not open without online booking', async () => {
   await ownerQuery(`UPDATE business_unit_setting SET value = '1' WHERE business_unit_id = $1 AND key = 'online.max_open_per_guest'`, [seed.units.STUDIO]);
   await ownerQuery(`UPDATE studio_sale SET hold_expires_at = NULL WHERE source = 'online'`);
@@ -283,22 +302,4 @@ test('managers set photos, colours, the deposit and the promo date on the Pricel
   assert.equal(q.settings.depositPct, 50);
   assert.equal((await pub.get(`/${slug}/studio`)).body.depositPct, 50);
   assert.deepEqual((await owner.get('/api/audit/verify')).body, { intact: true, firstBrokenId: null });
-});
-
-test('Full House holds all existing booths, applies 10% once and rejects stacking', async () => {
-  const date=day(20);
-  const full={serviceId:svc('Full House'), startsAt:at(date,'10:00'),hours:1};
-  const other={serviceId:svc('The Moss'), startsAt:at(date,'11:00'),hours:1};
-  assert.equal((await book([full,other])).status,400);
-  const r=await book([full]);
-  assert.equal(r.status,201,JSON.stringify(r.body));
-  assert.equal(r.body.total,121500);
-  assert.equal(r.body.discount,13500);
-  assert.equal(r.body.deposit,91125);
-  const a=(await pub.get(`/${slug}/studio/availability?date=${date}`)).body;
-  for(const s of site.sets) assert.equal(a.sets[s.id].find(x=>x.startsAt===new Date(full.startsAt).toISOString()).free,false,s.name);
-  assert.equal((await book([{...other,startsAt:full.startsAt}])).status,409);
-  const individual=await book([other]);
-  assert.equal(individual.status,201,JSON.stringify(individual.body));
-  assert.equal((await book([{...full,startsAt:other.startsAt}])).status,409);
 });
